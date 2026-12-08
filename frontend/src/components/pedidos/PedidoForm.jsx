@@ -45,7 +45,9 @@ const PedidoForm = ({
   const [itens, setItens] = useState([]);
   const [modalItemAberto, setModalItemAberto] = useState(false);
   const [modalClienteAberto, setModalClienteAberto] = useState(false);
-  const [novoCliente, setNovoCliente] = useState({ nome: '', telefone: '' });
+  const [novoCliente, setNovoCliente] = useState({ nome: '', sobrenome: '', telefone: '' });
+  const [erroCliente, setErroCliente] = useState('');
+  const [salvandoCliente, setSalvandoCliente] = useState(false);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -103,18 +105,31 @@ const PedidoForm = ({
 
   const criarClienteRapido = async (e) => {
     e.preventDefault();
-    if (!novoCliente.nome.trim()) return;
+    setErroCliente('');
+    const nomeLimpo = novoCliente.nome.trim();
+    const sobrenomeLimpo = novoCliente.sobrenome.trim();
+    const telefoneLimpo = novoCliente.telefone.trim();
+
+    if (!nomeLimpo || !sobrenomeLimpo || !telefoneLimpo) {
+      setErroCliente('Nome, sobrenome e telefone são obrigatórios.');
+      return;
+    }
+
+    setSalvandoCliente(true);
     try {
       const resp = await api.post('/clientes/', {
-        nome: novoCliente.nome.trim(),
-        telefone: novoCliente.telefone.trim() || null,
+        nome: nomeLimpo,
+        sobrenome: sobrenomeLimpo,
+        telefone: telefoneLimpo,
       });
       onClienteCriado(resp.data);
       setClienteId(String(resp.data.id));
-      setNovoCliente({ nome: '', telefone: '' });
+      setNovoCliente({ nome: '', sobrenome: '', telefone: '' });
       setModalClienteAberto(false);
     } catch (err) {
-      setErro(err.response?.data?.detail || 'Erro ao cadastrar cliente rápido.');
+      setErroCliente(err.response?.data?.detail || 'Erro ao cadastrar cliente rápido.');
+    } finally {
+      setSalvandoCliente(false);
     }
   };
 
@@ -200,7 +215,14 @@ const PedidoForm = ({
                 </select>
               </Field>
             </div>
-            <Button type="button" variant="secondary" onClick={() => setModalClienteAberto(true)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setErroCliente('');
+                setModalClienteAberto(true);
+              }}
+            >
               <UserPlus size={16} aria-hidden="true" /> Novo Cliente
             </Button>
           </div>
@@ -378,11 +400,15 @@ const PedidoForm = ({
 
       <Dialog
         open={modalClienteAberto}
-        onClose={() => setModalClienteAberto(false)}
+        onClose={() => {
+          setErroCliente('');
+          setModalClienteAberto(false);
+        }}
         title="Cadastro Rápido de Cliente"
         size="sm"
       >
         <form onSubmit={criarClienteRapido} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)' }}>
+          {erroCliente && <Callout variant="danger">{erroCliente}</Callout>}
           <Field id="qc-nome" label="Nome" required>
             <input
               id="qc-nome"
@@ -392,19 +418,37 @@ const PedidoForm = ({
               onChange={(e) => setNovoCliente({ ...novoCliente, nome: e.target.value })}
             />
           </Field>
-          <Field id="qc-tel" label="Telefone / WhatsApp">
+          <Field id="qc-sobrenome" label="Sobrenome" required>
+            <input
+              id="qc-sobrenome"
+              className="at-input"
+              required
+              value={novoCliente.sobrenome}
+              onChange={(e) => setNovoCliente({ ...novoCliente, sobrenome: e.target.value })}
+            />
+          </Field>
+          <Field id="qc-tel" label="Telefone / WhatsApp" required>
             <input
               id="qc-tel"
               className="at-input"
+              required
               value={novoCliente.telefone}
               onChange={(e) => setNovoCliente({ ...novoCliente, telefone: e.target.value })}
             />
           </Field>
           <div className="at-actions" style={{ justifyContent: 'flex-end' }}>
-            <Button type="button" variant="secondary" onClick={() => setModalClienteAberto(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={salvandoCliente}
+              onClick={() => {
+                setErroCliente('');
+                setModalClienteAberto(false);
+              }}
+            >
               Cancelar
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" loading={salvandoCliente}>
               Cadastrar
             </Button>
           </div>
