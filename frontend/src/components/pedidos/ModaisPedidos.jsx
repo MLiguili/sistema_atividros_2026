@@ -15,6 +15,7 @@ import ModalPagamento from './ModalPagamento';
  *   clientes: Array<object>,
  *   onClienteCriado: (c: object) => void,
  *   catalogos: object,
+ *   parametros?: object | null,
  *   onSalvoForm: (p: object) => void,
  *   pedidoDetalhe: object | null,
  *   detalheRecemCriado: boolean,
@@ -42,6 +43,7 @@ const ModaisPedidos = ({
   clientes,
   onClienteCriado,
   catalogos,
+  parametros = null,
   onSalvoForm,
   pedidoDetalhe,
   detalheRecemCriado,
@@ -68,6 +70,7 @@ const ModaisPedidos = ({
       clientes={clientes}
       onClienteCriado={onClienteCriado}
       catalogos={catalogos}
+      parametros={parametros}
       onSalvo={onSalvoForm}
     />
     <PedidoDetalhe

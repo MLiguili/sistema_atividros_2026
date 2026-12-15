@@ -1,6 +1,5 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -18,20 +17,9 @@ from app.schemas.dashboard import (
 )
 from app.services.autenticacao import obter_usuario_atual
 from app.services.calculadora import arredondar_2, arredondar_4
+from app.services.datas import obter_fuso_loja
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
-
-
-def _obter_fuso_loja():
-    """
-    Retorna o fuso horário da loja (America/Sao_Paulo) com fallback para -03:00.
-    """
-    try:
-        return ZoneInfo("America/Sao_Paulo")
-    except ZoneInfoNotFoundError:
-        from datetime import timezone
-
-        return timezone(timedelta(hours=-3))
 
 
 @router.get("/resumo", response_model=RespostaDashboardResumo)
@@ -42,7 +30,7 @@ async def obter_resumo_dashboard(
     """
     Retorna os indicadores financeiros, contadores de prazo e alertas críticos de estoque.
     """
-    fuso = _obter_fuso_loja()
+    fuso = obter_fuso_loja()
     hoje_local = datetime.now(fuso).date()
 
     pedidos_res = await db.execute(select(Pedido))

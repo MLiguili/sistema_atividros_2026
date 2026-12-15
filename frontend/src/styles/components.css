@@ -165,6 +165,12 @@
   color: var(--at-color-text-secondary);
 }
 
+.at-field__optional {
+  font-weight: 400;
+  font-size: var(--at-font-xs);
+  color: var(--at-color-text-muted);
+}
+
 .at-field__hint {
   font-size: var(--at-font-xs);
   color: var(--at-color-text-muted);
@@ -519,6 +525,17 @@ textarea.at-input,
 .at-segmented__btn:disabled {
   opacity: 0.52;
   cursor: not-allowed;
+}
+
+.at-segmented--compact {
+  display: inline-flex;
+  margin-bottom: var(--at-space-1);
+}
+
+.at-segmented--compact .at-segmented__btn {
+  min-height: 28px;
+  padding: 0 var(--at-space-3);
+  font-size: var(--at-font-xs);
 }
 
 @media (max-width: 767px) {

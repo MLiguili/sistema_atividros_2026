@@ -7,6 +7,7 @@ import React from 'react';
  *   id: string,
  *   label: string,
  *   required?: boolean,
+ *   optional?: boolean,
  *   hint?: string,
  *   error?: string,
  *   className?: string,
@@ -14,7 +15,7 @@ import React from 'react';
  * }} props Propriedades do campo.
  * @returns {JSX.Element} Bloco de campo acessível.
  */
-const Field = ({ id, label, required = false, hint = '', error = '', className = '', children }) => {
+const Field = ({ id, label, required = false, optional = false, hint = '', error = '', className = '', children }) => {
   const errorId = error ? `${id}-erro` : undefined;
   const hintId = hint ? `${id}-hint` : undefined;
 
@@ -22,6 +23,7 @@ const Field = ({ id, label, required = false, hint = '', error = '', className =
     <div className={`at-field ${className}`.trim()}>
       <label htmlFor={id} className="at-field__label">
         {label} {required && <span aria-hidden="true">*</span>}
+        {!required && optional && <span className="at-field__optional">(opcional)</span>}
       </label>
       {children}
       {hint && !error && (

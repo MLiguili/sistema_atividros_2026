@@ -423,3 +423,18 @@
     flex: 1 1 auto;
   }
 }
+
+.at-tab__count {
+  font-weight: 500;
+  color: var(--at-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.at-lista-paginacao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--at-space-3);
+  padding: var(--at-space-3) 0;
+  flex-wrap: wrap;
+}
