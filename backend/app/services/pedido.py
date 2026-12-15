@@ -1,6 +1,6 @@
 import logging
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -622,8 +622,11 @@ def _extrair_area_real_item_m2(item: ItemPedido) -> Decimal:
     if item.snapshot_calculo and isinstance(item.snapshot_calculo, dict):
         areas = item.snapshot_calculo.get("areas") or {}
         area_str = areas.get("area_real_m2")
-        if area_str is not None:
-            return arredondar_4(Decimal(str(area_str)))
+        if area_str is not None and str(area_str).strip() != "":
+            try:
+                return arredondar_4(Decimal(str(area_str)))
+            except (InvalidOperation, ValueError, TypeError):
+                logger.warning("area_real_m2 inválida no snapshot do item id=%s: %r", item.id, area_str)
 
     if item.obra_largura is not None and item.obra_altura is not None:
         altura = Decimal(str(item.obra_altura))
@@ -675,15 +678,22 @@ def _agrupar_insumos_pedido(pedido: Pedido) -> tuple[dict[int, dict], dict[int, 
 
     for item in pedido.itens:
         for ipm in item.molduras:
+            if ipm.moldura is None:
+                logger.warning(
+                    "ItemPedidoMoldura id=%s sem objeto Moldura carregado (moldura_id=%s)",
+                    ipm.id,
+                    ipm.moldura_id,
+                )
+                continue
             if ipm.moldura_id not in molduras_map:
                 molduras_map[ipm.moldura_id] = {
                     "moldura": ipm.moldura,
                     "barras_sugeridas": 0,
                 }
-            molduras_map[ipm.moldura_id]["barras_sugeridas"] += int(ipm.barras_sugeridas)
+            molduras_map[ipm.moldura_id]["barras_sugeridas"] += int(ipm.barras_sugeridas or 0)
 
         area_unit_m2 = _extrair_area_real_item_m2(item)
-        area_total_m2 = arredondar_4(area_unit_m2 * Decimal(item.quantidade))
+        area_total_m2 = arredondar_4(area_unit_m2 * Decimal(item.quantidade or 0))
 
         if item.vidro_id is not None and item.vidro is not None and area_total_m2 > Decimal("0.0000"):
             if item.vidro_id not in vidros_map:
@@ -715,14 +725,15 @@ async def obter_previsao_baixa_estoque(pedido_id: int, db: AsyncSession) -> Resp
     for mid, info in molduras_map.items():
         mol: Moldura = info["moldura"]
         sug = info["barras_sugeridas"]
-        saldo_proj = mol.quantidade - sug
+        qtd_atual = int(mol.quantidade or 0)
+        saldo_proj = qtd_atual - sug
         molduras_prev.append(
             PrevisaoMoldura(
                 moldura_id=mid,
                 codigo=mol.codigo,
                 cor=mol.cor,
                 barras_sugeridas=sug,
-                estoque_atual_barras=mol.quantidade,
+                estoque_atual_barras=qtd_atual,
                 saldo_projetado=saldo_proj,
                 em_ruptura=saldo_proj < 0,
             )
@@ -732,12 +743,13 @@ async def obter_previsao_baixa_estoque(pedido_id: int, db: AsyncSession) -> Resp
     for vid, info in vidros_map.items():
         v_obj: Vidro = info["vidro"]
         baixar = info["area_a_baixar_m2"]
-        disp = arredondar_4(Decimal(str(v_obj.area_disponivel_m2)))
+        disp = arredondar_4(Decimal(str(v_obj.area_disponivel_m2 or 0)))
         saldo_proj = arredondar_4(disp - baixar)
+        tipo_vidro = v_obj.tipo.value if hasattr(v_obj.tipo, "value") else str(v_obj.tipo)
         vidros_prev.append(
             PrevisaoArea(
                 id=vid,
-                descricao=f"Vidro {v_obj.tipo.value} {v_obj.espessura}mm",
+                descricao=f"Vidro {tipo_vidro} {v_obj.espessura}mm",
                 area_a_baixar_m2=baixar,
                 area_disponivel_m2=disp,
                 saldo_projetado_m2=saldo_proj,
@@ -749,7 +761,7 @@ async def obter_previsao_baixa_estoque(pedido_id: int, db: AsyncSession) -> Resp
     for fid, info in fundos_map.items():
         f_obj: Fundo = info["fundo"]
         baixar = info["area_a_baixar_m2"]
-        disp = arredondar_4(Decimal(str(f_obj.area_disponivel_m2)))
+        disp = arredondar_4(Decimal(str(f_obj.area_disponivel_m2 or 0)))
         saldo_proj = arredondar_4(disp - baixar)
         fundos_prev.append(
             PrevisaoArea(
@@ -817,9 +829,10 @@ async def realizar_baixa_estoque_assistida(
     for vid, info in vidros_map.items():
         v_obj: Vidro = info["vidro"]
         baixar = info["area_a_baixar_m2"]
-        v_obj.area_disponivel_m2 = arredondar_4(Decimal(str(v_obj.area_disponivel_m2)) - baixar)
+        v_obj.area_disponivel_m2 = arredondar_4(Decimal(str(v_obj.area_disponivel_m2 or 0)) - baixar)
         em_ruptura = v_obj.area_disponivel_m2 < Decimal("0.0000")
-        desc = f"Vidro {v_obj.tipo.value} {v_obj.espessura}mm"
+        tipo_vidro = v_obj.tipo.value if hasattr(v_obj.tipo, "value") else str(v_obj.tipo)
+        desc = f"Vidro {tipo_vidro} {v_obj.espessura}mm"
         materiais_baixados.append(
             MaterialBaixado(
                 tipo="vidro",
@@ -840,7 +853,7 @@ async def realizar_baixa_estoque_assistida(
     for fid, info in fundos_map.items():
         f_obj: Fundo = info["fundo"]
         baixar = info["area_a_baixar_m2"]
-        f_obj.area_disponivel_m2 = arredondar_4(Decimal(str(f_obj.area_disponivel_m2)) - baixar)
+        f_obj.area_disponivel_m2 = arredondar_4(Decimal(str(f_obj.area_disponivel_m2 or 0)) - baixar)
         em_ruptura = f_obj.area_disponivel_m2 < Decimal("0.0000")
         desc = f"Fundo {f_obj.tipo} {f_obj.espessura}mm"
         materiais_baixados.append(

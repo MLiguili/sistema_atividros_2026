@@ -84,7 +84,7 @@ const ModalPagamento = ({ open, onClose, pedido, onAtualizado }) => {
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title={`Pagamentos — ${pedido.numero_pedido}`} size="md">
+    <Dialog open={open} onClose={onClose} title={`Pagamentos — ${pedido.numero_pedido}`} size="md" closeOnBackdrop={false}>
       {erro && <Callout variant="danger">{erro}</Callout>}
 
       {pedido.status_geral === 'rascunho' && (

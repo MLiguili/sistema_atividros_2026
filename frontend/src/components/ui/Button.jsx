@@ -1,4 +1,5 @@
 import React from 'react';
+import { Loader2 } from 'lucide-react';
 
 /**
  * Botão padronizado do Design System Atividros.
@@ -40,6 +41,7 @@ const Button = ({
       aria-busy={loading ? 'true' : undefined}
       {...rest}
     >
+      {loading && <Loader2 size={14} className="at-spin" aria-hidden="true" />}
       {children}
     </button>
   );

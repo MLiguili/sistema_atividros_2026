@@ -55,6 +55,7 @@ const ModalAjusteM2 = ({ categoria, item, onClose, onSuccess }) => {
       onClose={onClose}
       title={item ? `Ajuste Manual (m²) — ${item.tipo} (${item.espessura}mm)` : 'Ajuste Manual'}
       size="sm"
+      closeOnBackdrop={false}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={salvando}>

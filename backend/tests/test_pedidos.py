@@ -104,3 +104,57 @@ async def test_atualizar_status_pedido(client: AsyncClient, cabecalho_autorizaca
     )
     assert resp_patch.status_code == 200
     assert resp_patch.json()["status_geral"] == "confirmado"
+
+
+@pytest.mark.asyncio
+async def test_buscar_pedidos_por_numero_nome_sobrenome_e_nome_completo(
+    client: AsyncClient,
+    cabecalho_autorizacao: dict,
+    db_session: AsyncSession,
+):
+    """
+    Valida busca textual ?q= por número do pedido, nome, sobrenome e nome completo concatenado (Issue #29).
+    """
+    c1 = Cliente(nome="Mariana", sobrenome="Vasconcelos", telefone="11911112222")
+    c2 = Cliente(nome="Roberto", sobrenome="Alencar", telefone="11933334444")
+    db_session.add_all([c1, c2])
+    await db_session.commit()
+    await db_session.refresh(c1)
+    await db_session.refresh(c2)
+
+    p1 = (
+        await client.post(
+            "/pedidos/",
+            headers=cabecalho_autorizacao,
+            json={
+                "cliente_id": c1.id,
+                "itens": [{"tipo_item": "servico_livre", "descricao": "Serviço 1", "quantidade": 1, "preco_unitario": "50"}],
+            },
+        )
+    ).json()
+    p2 = (
+        await client.post(
+            "/pedidos/",
+            headers=cabecalho_autorizacao,
+            json={
+                "cliente_id": c2.id,
+                "itens": [{"tipo_item": "servico_livre", "descricao": "Serviço 2", "quantidade": 1, "preco_unitario": "60"}],
+            },
+        )
+    ).json()
+
+    resp_num = await client.get("/pedidos/", headers=cabecalho_autorizacao, params={"q": p2["numero_pedido"]})
+    assert resp_num.status_code == 200
+    assert [p["id"] for p in resp_num.json()] == [p2["id"]]
+
+    resp_nome_completo = await client.get(
+        "/pedidos/",
+        headers=cabecalho_autorizacao,
+        params={"q": "Mariana Vasconcelos"},
+    )
+    assert resp_nome_completo.status_code == 200
+    assert [p["id"] for p in resp_nome_completo.json()] == [p1["id"]]
+
+    resp_sobrenome = await client.get("/pedidos/", headers=cabecalho_autorizacao, params={"q": "Alencar"})
+    assert resp_sobrenome.status_code == 200
+    assert [p["id"] for p in resp_sobrenome.json()] == [p2["id"]]

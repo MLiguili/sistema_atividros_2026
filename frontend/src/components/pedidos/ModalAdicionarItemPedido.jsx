@@ -161,7 +161,7 @@ const ModalAdicionarItemPedido = ({ open, onClose, catalogos, onAdicionarItem })
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title="Adicionar Item ao Pedido" size="lg">
+    <Dialog open={open} onClose={onClose} title="Adicionar Item ao Pedido" size="lg" closeOnBackdrop={false}>
       <div className="at-segmented" role="group" aria-label="Modalidade do item" style={{ marginBottom: 'var(--at-space-4)' }}>
         <button
           type="button"

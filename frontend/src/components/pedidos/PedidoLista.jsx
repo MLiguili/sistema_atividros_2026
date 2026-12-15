@@ -3,7 +3,7 @@ import { Edit3, Eye, FileDown } from 'lucide-react';
 import DataTable from '../ui/DataTable';
 import StatusBadge from '../ui/StatusBadge';
 import Button from '../ui/Button';
-import { formatarData, formatarMoeda } from '../../utils/formatadores';
+import { formatarData, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
 
 const FILTROS_GERAL = [
   { key: '', label: 'Todos' },
@@ -55,7 +55,7 @@ const PedidoLista = ({
       header: 'Cliente',
       render: (row) => (
         <div>
-          <div>{row.cliente?.nome || `Cliente #${row.cliente_id}`}</div>
+          <div>{formatarNomeCliente(row.cliente, row.cliente_id)}</div>
           {row.prazo_entrega && (
             <div className="at-muted" style={{ fontSize: 'var(--at-text-xs)' }}>
               Prazo: {formatarData(row.prazo_entrega)}

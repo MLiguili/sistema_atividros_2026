@@ -2,7 +2,7 @@ import React from 'react';
 import { Eye, Hammer, PackageCheck, ArrowRight } from 'lucide-react';
 import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
-import { formatarData, formatarMoeda } from '../../utils/formatadores';
+import { formatarData, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
 
 /**
  * Cartão operacional enxuto de pedido exibido nas colunas do Kanban da oficina (DD-004).
@@ -36,7 +36,7 @@ const PedidoCard = ({
       </div>
 
       <p style={{ fontWeight: 600 }}>
-        {pedido.cliente?.nome || `Cliente #${pedido.cliente_id}`}
+        {formatarNomeCliente(pedido.cliente, pedido.cliente_id)}
       </p>
 
       <div className="at-pedido-card__badges">

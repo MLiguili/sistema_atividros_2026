@@ -74,6 +74,7 @@ async def listar_pedidos(
                 func.lower(Pedido.numero_pedido).like(termo),
                 func.lower(Cliente.nome).like(termo),
                 func.lower(Cliente.sobrenome).like(termo),
+                func.lower(Cliente.nome + " " + Cliente.sobrenome).like(termo),
             )
         )
 

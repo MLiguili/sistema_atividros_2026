@@ -4,9 +4,61 @@ from decimal import Decimal
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
-from app.models.pedido import Pedido, StatusGeral, TipoDesconto, TipoItemPedido
+from app.models.pedido import (
+    FormaPagamento,
+    Pedido,
+    StatusFinanceiro,
+    StatusGeral,
+    StatusProducao,
+    TipoDesconto,
+    TipoItemPedido,
+)
 
 logger = logging.getLogger(__name__)
+
+ROTULOS_STATUS_GERAL: dict[str, str] = {
+    StatusGeral.rascunho.value: "Orçamento (Rascunho)",
+    StatusGeral.confirmado.value: "Confirmado",
+    StatusGeral.entregue.value: "Entregue",
+    StatusGeral.arquivado.value: "Arquivado",
+    StatusGeral.cancelado.value: "Cancelado",
+}
+
+ROTULOS_STATUS_PRODUCAO: dict[str, str] = {
+    StatusProducao.pendente.value: "Pendente",
+    StatusProducao.aguardando_material.value: "Aguard. Material",
+    StatusProducao.na_fila.value: "Na Fila",
+    StatusProducao.em_producao.value: "Em Produção",
+    StatusProducao.embalando.value: "Embalando",
+    StatusProducao.pronto_entrega.value: "Pronto p/ Entrega",
+}
+
+ROTULOS_STATUS_FINANCEIRO: dict[str, str] = {
+    StatusFinanceiro.sem_pagamento.value: "Sem Pagamento",
+    StatusFinanceiro.pagamento_parcial.value: "Pgto. Parcial",
+    StatusFinanceiro.pago_total.value: "Pago Total",
+    StatusFinanceiro.estornado.value: "Estornado",
+}
+
+ROTULOS_FORMA_PAGAMENTO: dict[str, str] = {
+    FormaPagamento.pix.value: "PIX",
+    FormaPagamento.cartao_credito.value: "Cartão de Crédito",
+    FormaPagamento.cartao_debito.value: "Cartão de Débito",
+    FormaPagamento.dinheiro.value: "Dinheiro",
+    FormaPagamento.outro.value: "Outro",
+}
+
+
+def formatar_status_pdf(valor: object, mapa: dict[str, str]) -> str:
+    """
+    Converte enums ou slugs de status/pagamento em rótulos legíveis em português para o PDF.
+    """
+    if valor is None:
+        return "N/A"
+    chave = str(valor.value if hasattr(valor, "value") else valor).strip()
+    if not chave:
+        return "N/A"
+    return mapa.get(chave, chave.replace("_", " ").title())
 
 SUBSTITUICOES_LATIN1 = {
     "•": "-",
@@ -55,6 +107,10 @@ class GeradorPDFPedido(FPDF):
         super().__init__(orientation="P", unit="mm", format="A4")
         self.pedido = pedido
         self.set_auto_page_break(auto=True, margin=18)
+        self.ultimo_y_tabela_itens: float = 0.0
+        self.pagina_fim_tabela_itens: int = 1
+        self.y_inicio_resumo_financeiro: float = 0.0
+        self.pagina_inicio_resumo_financeiro: int = 1
 
     def header(self) -> None:
         """
@@ -100,10 +156,16 @@ class GeradorPDFPedido(FPDF):
         self.cell(65, 9, sanitizar_texto_pdf(f"{data_ref} "), border=1, fill=True, align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
         self.set_text_color(40, 40, 40)
-        self.set_font("helvetica", "", 9)
+        self.set_font("helvetica", "", 8.5)
         emissao = self.pedido.criado_em.strftime("%d/%m/%Y %H:%M") if self.pedido.criado_em else "N/A"
-        situacao = f"Emissão: {emissao}  |  Geral: {self.pedido.status_geral.value}  |  Produção: {self.pedido.status_producao.value}"
-        self.cell(0, 6, sanitizar_texto_pdf(situacao), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        rotulo_geral = formatar_status_pdf(self.pedido.status_geral, ROTULOS_STATUS_GERAL)
+        rotulo_producao = formatar_status_pdf(self.pedido.status_producao, ROTULOS_STATUS_PRODUCAO)
+        rotulo_financeiro = formatar_status_pdf(self.pedido.status_financeiro, ROTULOS_STATUS_FINANCEIRO)
+        situacao = (
+            f"Emissão: {emissao}  |  Geral: {rotulo_geral}"
+            f"  |  Produção: {rotulo_producao}  |  Financeiro: {rotulo_financeiro}"
+        )
+        self.multi_cell(0, 5.5, sanitizar_texto_pdf(situacao), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.ln(3)
 
     def footer(self) -> None:
@@ -154,6 +216,81 @@ class GeradorPDFPedido(FPDF):
 
         return linhas
 
+    def _renderizar_cabecalho_tabela_itens(self) -> None:
+        """
+        Renderiza o cabeçalho padrão das 4 colunas da tabela de itens.
+        """
+        self.set_font("helvetica", "B", 9)
+        self.set_fill_color(235, 238, 242)
+        self.cell(112, 7, sanitizar_texto_pdf("Item / Composição e Medidas de Corte"), border=1, fill=True)
+        self.cell(16, 7, "Qtd", border=1, fill=True, align="C")
+        self.cell(31, 7, sanitizar_texto_pdf("Unitário"), border=1, fill=True, align="R")
+        self.cell(31, 7, "Subtotal", border=1, fill=True, align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    def _calcular_altura_texto(self, largura: float, altura_linha: float, texto: str) -> float:
+        """
+        Calcula a altura total em mm necessária para renderizar um texto com quebra automática na largura informada.
+        """
+        if not texto:
+            return 0.0
+        linhas = self.multi_cell(largura, altura_linha, texto, dry_run=True, output="LINES")
+        return max(1, len(linhas)) * altura_linha
+
+    def _renderizar_linha_item(self, idx: int, item) -> None:
+        """
+        Renderiza uma linha completa de item na tabela calculando altura real antes de avançar o cursor.
+        """
+        linhas_tec = self._linhas_tecnicas_item(item)
+        texto_titulo = sanitizar_texto_pdf(f"{idx}. {item.descricao}")
+        texto_tec = sanitizar_texto_pdf("\n".join(linhas_tec)) if linhas_tec else ""
+
+        self.set_font("helvetica", "B", 9)
+        alt_titulo_est = self._calcular_altura_texto(112, 5.5, texto_titulo)
+        if texto_tec:
+            self.set_font("helvetica", "", 8)
+            alt_tec_est = self._calcular_altura_texto(112, 4.3, texto_tec) + 1.5
+        else:
+            alt_tec_est = 0.0
+
+        altura_total_est = alt_titulo_est + alt_tec_est
+        if self.get_y() + altura_total_est > 272 and self.get_y() > 50:
+            self.add_page()
+            self._renderizar_cabecalho_tabela_itens()
+
+        x_inicio = self.l_margin
+        y_inicio = self.get_y()
+
+        self.set_font("helvetica", "B", 9)
+        self.set_xy(x_inicio, y_inicio)
+        self.multi_cell(112, 5.5, texto_titulo, border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+        if texto_tec:
+            self.set_font("helvetica", "", 8)
+            self.set_x(x_inicio)
+            self.multi_cell(112, 4.3, texto_tec, border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            self.ln(1.5)
+
+        y_fim_item = self.get_y()
+        altura_item_real = max(5.5, y_fim_item - y_inicio)
+
+        self.rect(x_inicio, y_inicio, 112, altura_item_real)
+        self.rect(x_inicio + 112, y_inicio, 16, altura_item_real)
+        self.rect(x_inicio + 128, y_inicio, 31, altura_item_real)
+        self.rect(x_inicio + 159, y_inicio, 31, altura_item_real)
+
+        self.set_font("helvetica", "", 9)
+        self.set_xy(x_inicio + 112, y_inicio)
+        self.cell(16, 5.5, str(item.quantidade), border=0, align="C")
+        self.set_xy(x_inicio + 128, y_inicio)
+        self.cell(31, 5.5, formatar_moeda_pdf(item.preco_unitario), border=0, align="R")
+        self.set_xy(x_inicio + 159, y_inicio)
+        self.cell(31, 5.5, formatar_moeda_pdf(item.subtotal), border=0, align="R")
+
+        y_proximo = y_inicio + altura_item_real
+        self.set_xy(x_inicio, y_proximo)
+        self.ultimo_y_tabela_itens = y_proximo
+        self.pagina_fim_tabela_itens = self.page_no()
+
     def gerar_pdf(self) -> bytes:
         """
         Compõe todas as seções do documento A4 e retorna os bytes do arquivo PDF gerado.
@@ -192,63 +329,21 @@ class GeradorPDFPedido(FPDF):
         # Tabela de Itens e Medidas Técnicas
         self.set_font("helvetica", "B", 10)
         self.cell(0, 6, sanitizar_texto_pdf("ITENS E MEDIDAS TÉCNICAS"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        self.set_font("helvetica", "B", 9)
-        self.set_fill_color(235, 238, 242)
-        self.cell(112, 7, sanitizar_texto_pdf("Item / Composição e Medidas de Corte"), border=1, fill=True)
-        self.cell(16, 7, "Qtd", border=1, fill=True, align="C")
-        self.cell(31, 7, sanitizar_texto_pdf("Unitário"), border=1, fill=True, align="R")
-        self.cell(31, 7, "Subtotal", border=1, fill=True, align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self._renderizar_cabecalho_tabela_itens()
+        self.ultimo_y_tabela_itens = self.get_y()
+        self.pagina_fim_tabela_itens = self.page_no()
 
         for idx, item in enumerate(self.pedido.itens, start=1):
-            linhas_tec = self._linhas_tecnicas_item(item)
-            altura_estimada = 8 + (len(linhas_tec) * 4.5)
-            if self.get_y() + altura_estimada > 268:
-                self.add_page()
+            self._renderizar_linha_item(idx, item)
 
-            self.set_font("helvetica", "B", 9)
-            y_inicio = self.get_y()
-            self.multi_cell(
-                112,
-                5.5,
-                sanitizar_texto_pdf(f"{idx}. {item.descricao}"),
-                border="LTR",
-                new_x=XPos.RIGHT,
-                new_y=YPos.TOP,
-            )
-            y_apos_desc = self.get_y()
-            altura_titulo = max(5.5, y_apos_desc - y_inicio)
-            self.set_xy(122, y_inicio)
-            self.set_font("helvetica", "", 9)
-            self.cell(16, altura_titulo, str(item.quantidade), border="LTR", align="C")
-            self.cell(31, altura_titulo, formatar_moeda_pdf(item.preco_unitario), border="LTR", align="R")
-            self.cell(
-                31,
-                altura_titulo,
-                formatar_moeda_pdf(item.subtotal),
-                border="LTR",
-                align="R",
-                new_x=XPos.LMARGIN,
-                new_y=YPos.NEXT,
-            )
-
-            if linhas_tec:
-                self.set_font("helvetica", "", 8)
-                texto_tec = "\n".join(linhas_tec)
-                y_tec = self.get_y()
-                self.multi_cell(112, 4.3, sanitizar_texto_pdf(texto_tec), border="LBR", new_x=XPos.RIGHT, new_y=YPos.TOP)
-                alt_tec = self.get_y() - y_tec
-                self.set_xy(122, y_tec)
-                self.cell(16, alt_tec, "", border="LBR")
-                self.cell(31, alt_tec, "", border="LBR")
-                self.cell(31, alt_tec, "", border="LBR", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-            else:
-                self.line(10, self.get_y(), 200, self.get_y())
-
-        self.ln(4)
+        self.ln(5)
 
         # Resumo Financeiro
         if self.get_y() > 220:
             self.add_page()
+
+        self.y_inicio_resumo_financeiro = self.get_y()
+        self.pagina_inicio_resumo_financeiro = self.page_no()
 
         self.set_font("helvetica", "B", 10)
         self.cell(0, 6, sanitizar_texto_pdf("RESUMO FINANCEIRO"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
@@ -315,10 +410,11 @@ class GeradorPDFPedido(FPDF):
             for pag in pagamentos_ativos:
                 dt = pag.data_pagamento.strftime("%d/%m/%Y") if pag.data_pagamento else ""
                 obs = f" ({pag.observacao})" if pag.observacao else ""
+                forma_pag = formatar_status_pdf(pag.forma_pagamento, ROTULOS_FORMA_PAGAMENTO)
                 self.cell(
                     0,
                     4.8,
-                    sanitizar_texto_pdf(f"- {dt} | {pag.forma_pagamento.value} | {formatar_moeda_pdf(pag.valor)}{obs}"),
+                    sanitizar_texto_pdf(f"- {dt} | {forma_pag} | {formatar_moeda_pdf(pag.valor)}{obs}"),
                     new_x=XPos.LMARGIN,
                     new_y=YPos.NEXT,
                 )
