@@ -26,29 +26,55 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
   const [carregando, setCarregando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
+  const [tentativa, setTentativa] = useState(0);
+
+  const pedidoId = pedido?.id ?? null;
 
   useEffect(() => {
-    if (!open || !pedido) return;
-    const carregarPrevisao = async () => {
-      setCarregando(true);
-      setErro('');
+    if (!open || !pedidoId) {
+      setPrevisao(null);
+      setAjustesMolduras({});
       setObservacao('');
+      setErro('');
+      setCarregando(false);
+      setEnviando(false);
+      return undefined;
+    }
+
+    let ativo = true;
+    setPrevisao(null);
+    setAjustesMolduras({});
+    setErro('');
+    setObservacao('');
+    setCarregando(true);
+
+    const carregarPrevisao = async () => {
       try {
-        const resp = await api.get(`/pedidos/${pedido.id}/previsao-baixa`);
+        const resp = await api.get(`/pedidos/${pedidoId}/previsao-baixa`);
+        if (!ativo) return;
         setPrevisao(resp.data);
         const mapa = {};
-        (resp.data.molduras || []).forEach((m) => {
+        (resp.data?.molduras || []).forEach((m) => {
           mapa[m.moldura_id] = m.barras_sugeridas;
         });
         setAjustesMolduras(mapa);
       } catch (err) {
+        if (!ativo) return;
+        setPrevisao(null);
+        setAjustesMolduras({});
         setErro(err.response?.data?.detail || 'Erro ao carregar previsão de baixa de estoque.');
       } finally {
-        setCarregando(false);
+        if (ativo) {
+          setCarregando(false);
+        }
       }
     };
+
     carregarPrevisao();
-  }, [open, pedido]);
+    return () => {
+      ativo = false;
+    };
+  }, [open, pedidoId, tentativa]);
 
   if (!pedido) return null;
 
@@ -97,6 +123,7 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
       onClose={onClose}
       title={`Baixa Assistida — ${pedido.numero_pedido}`}
       size="lg"
+      closeOnBackdrop={false}
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose} disabled={enviando}>
@@ -107,16 +134,26 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
             variant="primary"
             onClick={confirmarBaixa}
             loading={enviando}
-            disabled={carregando}
+            disabled={carregando || enviando || Boolean(erro) || !previsao}
           >
             <Hammer size={16} aria-hidden="true" /> Confirmar Baixa e Iniciar Produção
           </Button>
         </>
       }
     >
-      {erro && <Callout variant="danger">{erro}</Callout>}
-
-      {carregando || !previsao ? (
+      {erro ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)', alignItems: 'flex-start' }}>
+          <Callout variant="danger">{erro}</Callout>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setTentativa((n) => n + 1)}
+            disabled={carregando}
+          >
+            Tentar novamente
+          </Button>
+        </div>
+      ) : carregando || !previsao ? (
         <p className="at-muted">Calculando consumo previsto de materiais...</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-4)' }}>

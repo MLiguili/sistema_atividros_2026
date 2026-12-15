@@ -19,9 +19,11 @@
 }
 
 .at-calc-result-total__valor {
-  font-family: var(--at-font-serif);
+  font-family: var(--at-font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: var(--at-font-3xl);
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--at-color-text-primary);
 }
 

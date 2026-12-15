@@ -517,13 +517,22 @@ textarea.at-input,
 /* Toast */
 .at-toast-region {
   position: fixed;
-  right: var(--at-space-4);
-  bottom: var(--at-space-4);
+  inset: auto var(--at-space-4) var(--at-space-4) auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
   z-index: var(--at-z-toast);
   display: flex;
   flex-direction: column;
   gap: var(--at-space-2);
   max-width: min(400px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.at-toast-region:empty {
+  display: none;
 }
 
 .at-toast {
@@ -537,6 +546,26 @@ textarea.at-input,
   border: 1px solid var(--at-color-border-strong);
   background-color: var(--at-color-bg-elevated);
   color: var(--at-color-text-primary);
+  pointer-events: auto;
+}
+
+@keyframes at-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.at-spin {
+  animation: at-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-spin {
+    animation: none;
+  }
 }
 
 .at-toast--success {

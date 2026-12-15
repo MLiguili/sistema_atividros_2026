@@ -34,6 +34,7 @@ const Dialog = ({
 
     if (open && !el.open) {
       el.showModal();
+      window.dispatchEvent(new CustomEvent('atividros:dialog-aberto'));
     } else if (!open && el.open) {
       el.close();
     }

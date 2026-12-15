@@ -60,6 +60,7 @@ const ModalEntradaChapas = ({ categoria, item, onClose, onSuccess }) => {
       onClose={onClose}
       title={item ? `Entrada por Chapas — ${item.tipo} (${item.espessura}mm)` : 'Entrada por Chapas'}
       size="sm"
+      closeOnBackdrop={false}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={salvando}>

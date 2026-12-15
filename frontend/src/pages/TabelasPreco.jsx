@@ -290,6 +290,7 @@ const TabelasPreco = () => {
       <Dialog
         open={modalAberto}
         onClose={() => setModalAberto(false)}
+        closeOnBackdrop={false}
         title={
           aba === 'moldura'
             ? editando

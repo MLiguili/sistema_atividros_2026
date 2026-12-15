@@ -145,3 +145,19 @@ export const descreverDisponibilidadeMaterial = (listaEstoque = [], tipoSelecion
   }
   return `Baixa automática no estoque: ${chapa.tipo} ${chapa.espessura}mm (${formatarAreaM2(saldo)} disponíveis).`;
 };
+
+/**
+ * Formata o nome completo do cliente (nome + sobrenome) com fallback seguro quando ausente.
+ *
+ * @param {{ nome?: string, sobrenome?: string } | null | undefined} cliente Objeto cliente do pedido.
+ * @param {number | string | null} [clienteId] Identificador numérico do cliente para fallback.
+ * @returns {string} Nome completo formatado ou fallback legível.
+ */
+export const formatarNomeCliente = (cliente, clienteId = null) => {
+  const nomeCompleto = [cliente?.nome, cliente?.sobrenome]
+    .map((parte) => (typeof parte === 'string' ? parte.trim() : ''))
+    .filter(Boolean)
+    .join(' ');
+  if (nomeCompleto) return nomeCompleto;
+  return clienteId != null ? `Cliente #${clienteId}` : 'Cliente não identificado';
+};

@@ -5,6 +5,7 @@ import api from '../api/config';
 import { useToast } from '../context/ContextoToast';
 import Button from '../components/ui/Button';
 import Callout from '../components/ui/Callout';
+import BarraBuscaPedidos from '../components/pedidos/BarraBuscaPedidos';
 import KanbanBoard from '../components/pedidos/KanbanBoard';
 import PedidoLista from '../components/pedidos/PedidoLista';
 import PedidoForm from '../components/pedidos/PedidoForm';
@@ -13,16 +14,18 @@ import ModalBaixaEstoque from '../components/pedidos/ModalBaixaEstoque';
 import ModalPagamento from '../components/pedidos/ModalPagamento';
 
 /**
- * Orquestrador da página de Pedidos e Orçamentos (Kanban de 6 colunas, Lista e modais).
+ * Orquestrador da página de Pedidos e Orçamentos (Kanban de 6 colunas, Lista, busca ?q= e modais).
  *
  * @returns {JSX.Element} Página de Pedidos.
  */
 const Pedidos = () => {
   const { notificar } = useToast();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
 
+  const termoUrl = searchParams.get('q') || '';
+  const [termoBusca, setTermoBusca] = useState(termoUrl);
   const [visao, setVisao] = useState('kanban');
   const [filtroGeral, setFiltroGeral] = useState('');
   const [pedidos, setPedidos] = useState([]);
@@ -38,13 +41,9 @@ const Pedidos = () => {
   const [pedidoBaixa, setPedidoBaixa] = useState(null);
   const [pedidoPagamento, setPedidoPagamento] = useState(null);
 
-  const carregarDados = useCallback(async () => {
-    setCarregando(true);
-    setErro('');
+  const carregarCatalogos = useCallback(async () => {
     try {
-      const q = searchParams.get('q') || '';
-      const [p, c, m, v, f, tv, tf, tp] = await Promise.all([
-        api.get('/pedidos/', { params: q ? { q } : {} }),
+      const [c, m, v, f, tv, tf, tp] = await Promise.all([
         api.get('/clientes/'),
         api.get('/estoque/molduras'),
         api.get('/estoque/vidros'),
@@ -53,7 +52,6 @@ const Pedidos = () => {
         api.get('/calculadora/tabela-fundo'),
         api.get('/calculadora/tabela-paspatour'),
       ]);
-      setPedidos(p.data || []);
       setClientes(c.data || []);
       setCatalogos({
         molduras: m.data || [],
@@ -64,13 +62,43 @@ const Pedidos = () => {
         tabelaPaspatour: tp.data || [],
       });
     } catch (err) {
-      setErro(err.response?.data?.detail || 'Erro ao carregar pedidos e catálogos.');
-    } finally {
-      setCarregando(false);
+      setErro((atual) => atual || err.response?.data?.detail || 'Erro ao carregar catálogos.');
     }
-  }, [searchParams]);
+  }, []);
 
-  useEffect(() => { carregarDados(); }, [carregarDados]);
+  useEffect(() => { carregarCatalogos(); }, [carregarCatalogos]);
+
+  useEffect(() => { setTermoBusca(termoUrl); }, [termoUrl]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const limpo = termoBusca.trim();
+      if (limpo === termoUrl) return;
+      const proximo = new URLSearchParams(searchParams);
+      if (limpo) proximo.set('q', limpo);
+      else proximo.delete('q');
+      setSearchParams(proximo, { replace: true });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [termoBusca, termoUrl, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    let ativo = true;
+    const carregarPedidos = async () => {
+      setCarregando(true);
+      setErro('');
+      try {
+        const resp = await api.get('/pedidos/', { params: termoUrl ? { q: termoUrl } : {} });
+        if (ativo) setPedidos(resp.data || []);
+      } catch (err) {
+        if (ativo) setErro(err.response?.data?.detail || 'Erro ao carregar pedidos.');
+      } finally {
+        if (ativo) setCarregando(false);
+      }
+    };
+    carregarPedidos();
+    return () => { ativo = false; };
+  }, [termoUrl]);
 
   useEffect(() => {
     if (location.state?.itemCalculadora) {
@@ -86,6 +114,13 @@ const Pedidos = () => {
       navigate('/pedidos', { replace: true, state: {} });
     }
   }, [location.state, navigate, pedidos, carregando]);
+
+  const limparBusca = () => {
+    setTermoBusca('');
+    const proximo = new URLSearchParams(searchParams);
+    proximo.delete('q');
+    setSearchParams(proximo, { replace: true });
+  };
 
   const sincronizarPedido = (atualizado) => {
     setPedidos((lista) => (lista.some((p) => p.id === atualizado.id) ? lista.map((p) => (p.id === atualizado.id ? atualizado : p)) : [atualizado, ...lista]));
@@ -149,6 +184,8 @@ const Pedidos = () => {
           </Button>
         </div>
       </header>
+
+      <BarraBuscaPedidos valor={termoBusca} onChange={setTermoBusca} onLimpar={limparBusca} />
 
       {erro && <Callout variant="danger">{erro}</Callout>}
       {carregando ? (

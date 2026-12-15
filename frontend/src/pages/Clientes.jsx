@@ -237,6 +237,7 @@ const Clientes = () => {
         open={modalAberto}
         onClose={() => setModalAberto(false)}
         title={editandoId ? 'Editar Cliente' : 'Novo Cliente'}
+        closeOnBackdrop={false}
         footer={
           <>
             <Button variant="secondary" onClick={() => setModalAberto(false)} disabled={salvando}>

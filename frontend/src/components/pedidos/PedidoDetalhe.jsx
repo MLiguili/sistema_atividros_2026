@@ -15,7 +15,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import Callout from '../ui/Callout';
-import { formatarData, formatarMetragem, formatarMoeda } from '../../utils/formatadores';
+import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
 
 /**
  * Painel modal de detalhe completo do pedido com controles dos 3 eixos, especificações de corte e timeline.
@@ -89,7 +89,7 @@ const PedidoDetalhe = ({
           <div className="at-grid-3">
             <div className="at-card">
               <div className="at-muted">Cliente</div>
-              <strong>{pedido.cliente?.nome || `#${pedido.cliente_id}`}</strong>
+              <strong>{formatarNomeCliente(pedido.cliente, pedido.cliente_id)}</strong>
               {pedido.cliente?.telefone && <div className="at-muted">{pedido.cliente.telefone}</div>}
             </div>
             <div className="at-card">
@@ -123,6 +123,7 @@ const PedidoDetalhe = ({
                     type="button"
                     variant="primary"
                     size="sm"
+                    loading={processando}
                     disabled={processando}
                     onClick={() => executarMudanca('geral', 'confirmado')}
                   >
@@ -141,6 +142,7 @@ const PedidoDetalhe = ({
                       type="button"
                       variant="secondary"
                       size="sm"
+                      loading={processando}
                       disabled={processando}
                       onClick={() => executarMudanca('producao', 'aguardando_material')}
                     >
@@ -152,6 +154,7 @@ const PedidoDetalhe = ({
                       type="button"
                       variant="secondary"
                       size="sm"
+                      loading={processando}
                       disabled={processando}
                       onClick={() => executarMudanca('producao', 'na_fila')}
                     >
@@ -166,6 +169,7 @@ const PedidoDetalhe = ({
                   type="button"
                   variant="primary"
                   size="sm"
+                  loading={processando}
                   disabled={processando}
                   onClick={() => executarMudanca('producao', 'embalando')}
                 >
@@ -178,6 +182,7 @@ const PedidoDetalhe = ({
                   type="button"
                   variant="primary"
                   size="sm"
+                  loading={processando}
                   disabled={processando}
                   onClick={() => executarMudanca('producao', 'pronto_entrega')}
                 >
@@ -190,6 +195,7 @@ const PedidoDetalhe = ({
                   type="button"
                   variant="primary"
                   size="sm"
+                  loading={processando}
                   disabled={processando}
                   onClick={() => executarMudanca('geral', 'entregue')}
                 >
@@ -202,6 +208,7 @@ const PedidoDetalhe = ({
                   type="button"
                   variant="secondary"
                   size="sm"
+                  loading={processando}
                   disabled={processando}
                   onClick={() => executarMudanca('geral', 'arquivado')}
                 >

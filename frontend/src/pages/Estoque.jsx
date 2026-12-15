@@ -382,6 +382,7 @@ const Estoque = () => {
         open={modalFormAberto}
         onClose={() => setModalFormAberto(false)}
         title={`${editando ? 'Editar' : 'Novo'} item em ${abaAtiva}`}
+        closeOnBackdrop={false}
         footer={
           <>
             <Button variant="secondary" onClick={() => setModalFormAberto(false)} disabled={salvando}>

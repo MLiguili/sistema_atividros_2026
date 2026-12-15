@@ -6,7 +6,7 @@ import Button from '../ui/Button';
 import Field from '../ui/Field';
 import Callout from '../ui/Callout';
 import ModalAdicionarItemPedido from './ModalAdicionarItemPedido';
-import { calcularTotaisPreviewPedido, formatarMoeda } from '../../utils/formatadores';
+import { calcularTotaisPreviewPedido, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
 
 /**
  * Formulário modal para criação de novo orçamento/pedido ou edição de rascunho existente.
@@ -193,6 +193,7 @@ const PedidoForm = ({
         onClose={onClose}
         title={pedidoEdicao ? `Editar Orçamento ${pedidoEdicao.numero_pedido}` : 'Novo Orçamento / Pedido'}
         size="lg"
+        closeOnBackdrop={false}
       >
         {erro && <Callout variant="danger">{erro}</Callout>}
 
@@ -209,7 +210,7 @@ const PedidoForm = ({
                   <option value="">Selecione um cliente...</option>
                   {clientes.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.nome} {c.telefone ? `(${c.telefone})` : ''}
+                      {formatarNomeCliente(c, c.id)} {c.telefone ? `(${c.telefone})` : ''}
                     </option>
                   ))}
                 </select>
@@ -406,6 +407,7 @@ const PedidoForm = ({
         }}
         title="Cadastro Rápido de Cliente"
         size="sm"
+        closeOnBackdrop={false}
       >
         <form onSubmit={criarClienteRapido} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)' }}>
           {erroCliente && <Callout variant="danger">{erroCliente}</Callout>}

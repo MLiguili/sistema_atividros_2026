@@ -210,3 +210,132 @@ async def test_vinculo_automatico_por_tipo_e_aviso_compra_sem_estoque(
     resp_baixa = await client.post(f"/pedidos/{ped['id']}/baixa-estoque", headers=cabecalho_autorizacao)
     assert resp_baixa.status_code == 200
     assert any("FOAM_COMPRA" in msg for msg in resp_baixa.json()["alertas_ruptura"])
+
+
+@pytest.mark.asyncio
+async def test_previsao_baixa_quadro_sem_moldura_e_sem_fundo_e_sem_insumos(
+    client: AsyncClient,
+    cabecalho_autorizacao: dict,
+    db_session: AsyncSession,
+):
+    """
+    Valida GET /pedidos/{id}/previsao-baixa para pedidos recém-confirmados sem moldura/fundo
+    e também sem vidro/moldura/fundo ou vidro avulso confirmado por pagamento (Issue #18).
+    """
+    cliente = Cliente(nome="Sem", sobrenome="Moldura", telefone="11955556666")
+    vidro = Vidro(tipo="incolor", espessura=Decimal("3.00"), area_disponivel_m2=Decimal("2.0000"))
+    tab_v = TabelaPrecoVidro(tipo="incolor_prev_18", preco_por_m2=Decimal("130.00"), area_minima_m2=Decimal("0.2500"))
+    db_session.add_all([cliente, vidro, tab_v])
+    await db_session.commit()
+    await db_session.refresh(cliente)
+    await db_session.refresh(vidro)
+
+    # 1) Quadro sem moldura e sem fundo (somente vidro)
+    resp_so_vidro = await client.post(
+        "/pedidos/",
+        headers=cabecalho_autorizacao,
+        json={
+            "cliente_id": cliente.id,
+            "itens": [
+                {
+                    "tipo_item": "quadro_sob_medida",
+                    "quantidade": 1,
+                    "obra_largura": "40.00",
+                    "obra_altura": "50.00",
+                    "vidro_tipo": "incolor_prev_18",
+                    "vidro_id": vidro.id,
+                    "molduras": [],
+                }
+            ],
+        },
+    )
+    assert resp_so_vidro.status_code == 201
+    ped_vidro_id = resp_so_vidro.json()["id"]
+
+    resp_conf = await client.patch(
+        f"/pedidos/{ped_vidro_id}/status",
+        headers=cabecalho_autorizacao,
+        json={"eixo": "geral", "novo_status": "confirmado"},
+    )
+    assert resp_conf.status_code == 200
+
+    resp_prev_v = await client.get(f"/pedidos/{ped_vidro_id}/previsao-baixa", headers=cabecalho_autorizacao)
+    assert resp_prev_v.status_code == 200
+    prev_v = resp_prev_v.json()
+    assert prev_v["possui_insumos_estoque"] is True
+    assert prev_v["molduras"] == []
+    assert prev_v["fundos"] == []
+    assert len(prev_v["vidros"]) == 1
+
+    resp_baixa_v = await client.post(f"/pedidos/{ped_vidro_id}/baixa-estoque", headers=cabecalho_autorizacao)
+    assert resp_baixa_v.status_code == 200
+    assert resp_baixa_v.json()["pedido"]["status_producao"] == "em_producao"
+
+    # 2) Quadro sem moldura, sem vidro e sem fundo (apenas mão de obra)
+    resp_sem_nada = await client.post(
+        "/pedidos/",
+        headers=cabecalho_autorizacao,
+        json={
+            "cliente_id": cliente.id,
+            "itens": [
+                {
+                    "tipo_item": "quadro_sob_medida",
+                    "quantidade": 1,
+                    "obra_largura": "30.00",
+                    "obra_altura": "40.00",
+                    "mao_de_obra": "65.00",
+                    "molduras": [],
+                }
+            ],
+        },
+    )
+    assert resp_sem_nada.status_code == 201
+    ped_sem_nada_id = resp_sem_nada.json()["id"]
+
+    await client.patch(
+        f"/pedidos/{ped_sem_nada_id}/status",
+        headers=cabecalho_autorizacao,
+        json={"eixo": "geral", "novo_status": "confirmado"},
+    )
+    resp_prev_n = await client.get(f"/pedidos/{ped_sem_nada_id}/previsao-baixa", headers=cabecalho_autorizacao)
+    assert resp_prev_n.status_code == 200
+    prev_n = resp_prev_n.json()
+    assert prev_n["possui_insumos_estoque"] is False
+    assert prev_n["molduras"] == []
+    assert prev_n["vidros"] == []
+    assert prev_n["fundos"] == []
+    assert prev_n["materiais_para_compra"] == []
+
+    # 3) Vidro avulso recém-confirmado automaticamente pelo 1º pagamento
+    resp_avulso = await client.post(
+        "/pedidos/",
+        headers=cabecalho_autorizacao,
+        json={
+            "cliente_id": cliente.id,
+            "itens": [
+                {
+                    "tipo_item": "vidro_avulso",
+                    "quantidade": 1,
+                    "obra_largura": "50.00",
+                    "obra_altura": "50.00",
+                    "vidro_tipo": "incolor_prev_18",
+                    "vidro_id": vidro.id,
+                }
+            ],
+        },
+    )
+    assert resp_avulso.status_code == 201
+    ped_avulso_id = resp_avulso.json()["id"]
+
+    resp_pag = await client.post(
+        f"/pedidos/{ped_avulso_id}/pagamentos",
+        headers=cabecalho_autorizacao,
+        json={"valor": "10.00", "forma_pagamento": "pix"},
+    )
+    assert resp_pag.status_code == 201
+    assert resp_pag.json()["status_geral"] == "confirmado"
+
+    resp_prev_av = await client.get(f"/pedidos/{ped_avulso_id}/previsao-baixa", headers=cabecalho_autorizacao)
+    assert resp_prev_av.status_code == 200
+    assert resp_prev_av.json()["possui_insumos_estoque"] is True
+    assert len(resp_prev_av.json()["vidros"]) == 1
