@@ -283,6 +283,31 @@ test.describe('Atividros E2E — Anexos de Mídia e Miniatura no Modo TV (#41)',
     expect(boxAdd?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect(boxCapa?.height ?? 0).toBeGreaterThanOrEqual(44);
 
+    // Garante contenção dentro do card em todos os cards de anexo (ex.: Definir como capa + Excluir no mobile 390px)
+    const cards = secaoAnexos.locator('.at-anexo-card');
+    const totalCards = await cards.count();
+    expect(totalCards).toBe(2);
+    for (let idx = 0; idx < totalCards; idx += 1) {
+      const card = cards.nth(idx);
+      const cardBox = await card.boundingBox();
+      expect(cardBox).not.toBeNull();
+      const botoesCard = card.locator('.at-anexo-card__acoes button');
+      const qtdBotoes = await botoesCard.count();
+      expect(qtdBotoes).toBeGreaterThanOrEqual(1);
+      for (let b = 0; b < qtdBotoes; b += 1) {
+        const btn = botoesCard.nth(b);
+        await expect(btn).toBeVisible();
+        const btnBox = await btn.boundingBox();
+        expect(btnBox).not.toBeNull();
+        expect(btnBox.height).toBeGreaterThanOrEqual(44);
+        expect(btnBox.width).toBeGreaterThanOrEqual(44);
+        expect(btnBox.x).toBeGreaterThanOrEqual(cardBox.x - 0.5);
+        expect(btnBox.x + btnBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5);
+        expect(btnBox.y).toBeGreaterThanOrEqual(cardBox.y - 0.5);
+        expect(btnBox.y + btnBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 0.5);
+      }
+    }
+
     const gridCols = await secaoAnexos
       .locator('.at-anexos-grid')
       .evaluate((el) => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
