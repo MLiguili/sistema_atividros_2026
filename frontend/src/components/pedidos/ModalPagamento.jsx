@@ -173,7 +173,7 @@ const ModalPagamento = ({ open, onClose, pedido, onAtualizado }) => {
                 <div>
                   <strong className="at-num">{formatarMoeda(pag.valor)}</strong>{' '}
                   <span className="at-muted">({pag.forma_pagamento})</span>
-                  <div className="at-muted" style={{ fontSize: 'var(--at-text-xs)' }}>
+                  <div className="at-muted at-meta-xs">
                     {formatarData(pag.data_pagamento)}
                     {pag.estornado ? ' · ESTORNADO' : ''}
                     {pag.observacao ? ` · ${pag.observacao}` : ''}

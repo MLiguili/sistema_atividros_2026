@@ -78,13 +78,20 @@ test.describe('Atividros E2E — Jornada Operacional Resiliente', () => {
     expect(respCriar.status()).toBe(201);
     const pedidoCriado = await respCriar.json();
 
+    // Onda 2 (#21): PedidoDetalhe abre automaticamente após criação do orçamento em rascunho
+    const modalDetalheRecemCriado = page.getByRole('dialog', { name: new RegExp(`Pedido ${pedidoCriado.numero_pedido}`) });
+    await expect(modalDetalheRecemCriado).toBeVisible();
+    await expect(modalDetalheRecemCriado.getByText(/salvo como rascunho/i)).toBeVisible();
+    await modalDetalheRecemCriado.getByRole('button', { name: /fechar janela/i }).click();
+    await expect(modalDetalheRecemCriado).toBeHidden();
+
     // Alterna para visão Lista e filtra Orçamentos (Rascunho)
     await page.getByRole('button', { name: /^lista$/i }).click();
     await page.getByRole('button', { name: /orçamentos \(rascunho\)/i }).click();
 
     const linhaPedido = page.getByRole('row', { name: new RegExp(pedidoCriado.numero_pedido) });
     await expect(linhaPedido).toBeVisible();
-    await linhaPedido.getByRole('button', { name: /detalhes/i }).click();
+    await linhaPedido.click();
 
     // Registra pagamento parcial para confirmar o orçamento automaticamente
     const modalDetalhe = page.getByRole('dialog', { name: new RegExp(`Pedido ${pedidoCriado.numero_pedido}`) });

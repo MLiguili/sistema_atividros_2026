@@ -46,4 +46,18 @@ describe('TabelasPreco', () => {
     await user.click(screen.getByRole('button', { name: /nova moldura/i }));
     expect(screen.getByLabelText(/preço de venda \(R\$\/m\)/i)).toBeInTheDocument();
   });
+
+  it('usa nomenclatura Novo Material em Vidros, Fundos e Paspatour (#24)', async () => {
+    const user = userEvent.setup();
+
+    api.get.mockResolvedValueOnce({ data: [] });
+
+    render(<TabelasPreco />);
+    expect(await screen.findByText(/nenhum material cadastrado/i)).toBeInTheDocument();
+
+    const btnNovoMaterial = screen.getByRole('button', { name: /novo material/i });
+    await user.click(btnNovoMaterial);
+
+    expect(screen.getByRole('dialog', { name: /novo material/i })).toBeInTheDocument();
+  });
 });

@@ -67,5 +67,10 @@ describe('KanbanBoard', () => {
     const tabNaFila = screen.getByRole('tab', { name: /Na Fila \(1\)/i });
     await user.click(tabNaFila);
     expect(tabNaFila).toHaveAttribute('aria-selected', 'true');
+
+    expect(COLUNAS_KANBAN[0].label).toBe('A Iniciar');
+    expect(screen.getByRole('region', { name: /Coluna A Iniciar/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /A Iniciar \(0\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /A Iniciar\s*0/i })).toBeInTheDocument();
   });
 });

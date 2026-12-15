@@ -282,7 +282,7 @@ const PedidoForm = ({
                     <div key={idx} className={`at-baixa-row ${abaixo ? 'at-baixa-row--ruptura' : ''}`}>
                       <div style={{ flex: 1, minWidth: 220 }}>
                         <strong>{it.descricao}</strong>
-                        <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)' }}>
+                        <div className="at-muted at-num at-meta-xs">
                           Qtd: {it.quantidade} · Sugerido: {formatarMoeda(it.valor_sugerido)}
                         </div>
                       </div>

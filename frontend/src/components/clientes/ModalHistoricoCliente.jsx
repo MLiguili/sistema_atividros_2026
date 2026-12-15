@@ -208,11 +208,11 @@ const ModalHistoricoCliente = ({ cliente, onClose }) => {
                     <strong>{item.quantidade}× {item.descricao}</strong>
                     <strong className="at-num">{formatarMoeda(item.subtotal)}</strong>
                   </div>
-                  <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)' }}>
+                  <div className="at-muted at-num at-meta-xs">
                     Unitário praticado: {formatarMoeda(item.preco_unitario)}
                   </div>
                   {(item.molduras || []).length > 0 && (
-                    <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)', marginTop: 4 }}>
+                    <div className="at-muted at-num at-meta-xs" style={{ marginTop: 4 }}>
                       {item.molduras.map((m, idx) => (
                         <div key={idx}>
                           Moldura {idx + 1} ({m.codigo_moldura_snapshot}): corte {m.largura_calculada_cm} ×{' '}
@@ -257,7 +257,7 @@ const ModalHistoricoCliente = ({ cliente, onClose }) => {
                     {ev.eixo}: {ev.status_anterior ? `${ev.status_anterior} → ` : ''}{ev.status_novo}
                   </strong>
                   {ev.observacao && <div className="at-secondary">{ev.observacao}</div>}
-                  <div className="at-muted" style={{ fontSize: 'var(--at-text-xs)' }}>
+                  <div className="at-muted at-meta-xs">
                     {formatarData(ev.criado_em)}
                   </div>
                 </div>

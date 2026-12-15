@@ -181,14 +181,14 @@ const Clientes = () => {
         <div className="at-grid-auto">
           {clientes.map((c) => (
             <Card key={c.id}>
-              <div className="at-card__header">
-                <div>
-                  <h3>
+              <div className="at-cliente-card__header">
+                <div className="at-cliente-card__identidade">
+                  <h3 className="at-cliente-card__nome">
                     {c.nome} {c.sobrenome}
                   </h3>
                   <span className="at-muted at-num">#{c.id}</span>
                 </div>
-                <div style={{ display: 'flex', gap: 'var(--at-space-1)' }}>
+                <div className="at-cliente-card__acoes">
                   <Button
                     variant="icon"
                     onClick={() => setClienteHistorico(c)}

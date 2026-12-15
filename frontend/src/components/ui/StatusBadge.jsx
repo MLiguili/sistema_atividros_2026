@@ -26,7 +26,7 @@ const MAPA_STATUS = {
     cancelado: { label: 'Cancelado', Icon: Ban },
   },
   producao: {
-    pendente: { label: 'Pendente', Icon: Clock },
+    pendente: { label: 'A Iniciar', Icon: Clock },
     aguardando_material: { label: 'Aguard. Material', Icon: PackageSearch },
     na_fila: { label: 'Na Fila', Icon: ListOrdered },
     em_producao: { label: 'Em Produção', Icon: Hammer },
