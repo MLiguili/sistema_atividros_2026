@@ -429,16 +429,20 @@ test.describe('Atividros E2E — Pedidos, Pagamentos, Kanban e Ciclo Completo', 
     await expect(page.getByRole('row', { name: /202600008/ })).toBeVisible();
     await expect(page.getByRole('cell', { name: /Studio Vértice Arquitetura/ })).toBeVisible();
 
-    // Limpa busca e confirma restauração da URL e da tabela
+    // Limpa busca e confirma restauração da URL e da paginação sem depender do volume do banco
     const reqListaLimpa = page.waitForResponse(
       (resp) => resp.url().includes('/pedidos/paginado') && !resp.url().includes('q=') && resp.request().method() === 'GET',
     );
     await page.getByRole('button', { name: /limpar busca/i }).click();
-    expect((await reqListaLimpa).status()).toBe(200);
+    const respListaLimpa = await reqListaLimpa;
+    expect(respListaLimpa.status()).toBe(200);
+    const dadosListaLimpa = await respListaLimpa.json();
     await expect(page).toHaveURL(/\/pedidos$/);
-    await expect(page.getByText(/Exibindo \d+ de \d+ pedidos/i)).toBeVisible();
-    await expect.poll(async () => page.locator('tbody tr').count()).toBeGreaterThan(1);
-    await expect(page.getByRole('cell', { name: /Marina Albuquerque/i }).first()).toBeVisible();
+    await expect(
+      page.getByText(`Exibindo ${dadosListaLimpa.itens.length} de ${dadosListaLimpa.total} pedidos`),
+    ).toBeVisible();
+    await expect.poll(async () => page.locator('tbody tr').count()).toBe(dadosListaLimpa.itens.length);
+    expect(dadosListaLimpa.itens.length).toBeGreaterThan(1);
 
     monitor.assertSemErros();
   });
