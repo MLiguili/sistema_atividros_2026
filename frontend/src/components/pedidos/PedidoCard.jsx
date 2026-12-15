@@ -5,10 +5,11 @@ import StatusBadge from '../ui/StatusBadge';
 import { formatarData, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
 
 /**
- * Cartão operacional enxuto de pedido exibido nas colunas do Kanban da oficina (DD-004).
+ * Cartão operacional enxuto de pedido exibido nas raias do Kanban da oficina (DD-004 / #36).
  *
  * @param {{
  *   pedido: object,
+ *   ocultarBadgeFinanceiro?: boolean,
  *   onAbrirDetalhe: (p: object) => void,
  *   onAbrirBaixa: (p: object) => void,
  *   onAvancarProducao: (p: object, novoStatus: string) => void,
@@ -18,6 +19,7 @@ import { formatarData, formatarMoeda, formatarNomeCliente } from '../../utils/fo
  */
 const PedidoCard = ({
   pedido,
+  ocultarBadgeFinanceiro = false,
   onAbrirDetalhe,
   onAbrirBaixa,
   onAvancarProducao,
@@ -25,6 +27,7 @@ const PedidoCard = ({
 }) => {
   const preProducao = ['pendente', 'aguardando_material', 'na_fila'].includes(pedido.status_producao);
   const saldoDevedor = Number(pedido.saldo_devedor || 0);
+  const exibirBadgeFinanceiro = !ocultarBadgeFinanceiro || pedido.status_financeiro === 'estornado';
 
   return (
     <article className="at-pedido-card" aria-label={`Pedido ${pedido.numero_pedido}`}>
@@ -39,14 +42,29 @@ const PedidoCard = ({
         {formatarNomeCliente(pedido.cliente, pedido.cliente_id)}
       </p>
 
-      <div className="at-pedido-card__badges">
-        <StatusBadge eixo="geral" status={pedido.status_geral} />
-        <StatusBadge
-          eixo="financeiro"
-          status={pedido.status_financeiro}
-          extraText={saldoDevedor > 0 ? `Falta ${formatarMoeda(saldoDevedor)}` : ''}
-        />
-      </div>
+      {(exibirBadgeFinanceiro || !ocultarBadgeFinanceiro || saldoDevedor > 0) && (
+        <div className="at-pedido-card__badges">
+          <StatusBadge eixo="geral" status={pedido.status_geral} />
+          {exibirBadgeFinanceiro && (
+            <StatusBadge
+              eixo="financeiro"
+              status={pedido.status_financeiro}
+              extraText={!ocultarBadgeFinanceiro && saldoDevedor > 0 ? `Falta ${formatarMoeda(saldoDevedor)}` : ''}
+            />
+          )}
+          {ocultarBadgeFinanceiro && saldoDevedor > 0 && (
+            <span
+              className={`at-pedido-card__saldo at-num ${
+                pedido.status_financeiro === 'pagamento_parcial'
+                  ? 'at-pedido-card__saldo--parcial'
+                  : 'at-pedido-card__saldo--sem'
+              }`}
+            >
+              Falta {formatarMoeda(saldoDevedor)}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="at-pedido-card__footer">
         <span className="at-num" style={{ fontWeight: 700 }}>
