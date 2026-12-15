@@ -1,47 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  BadgeCheck,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  CircleDollarSign,
-  Coins,
-  Columns3,
-  RotateCcw,
-} from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Columns3, RotateCcw } from 'lucide-react';
 import PedidoCard from './PedidoCard';
 import EmptyState from '../ui/EmptyState';
 import Button from '../ui/Button';
+import {
+  COLUNAS_KANBAN,
+  RAIAS_FINANCEIRAS,
+  filtrarPedidosPorRaia,
+  ordenarCardsCelulaKanban,
+} from '../../utils/kanban';
 
-export const COLUNAS_KANBAN = [
-  { key: 'pendente', label: 'A Iniciar' },
-  { key: 'aguardando_material', label: 'Aguard. Material' },
-  { key: 'na_fila', label: 'Na Fila' },
-  { key: 'em_producao', label: 'Em Produção' },
-  { key: 'embalando', label: 'Embalando' },
-  { key: 'pronto_entrega', label: 'Pronto p/ Entrega' },
-];
-
-export const RAIAS_FINANCEIRAS = [
-  {
-    key: 'sem_pagamento',
-    label: 'Sem Pagamento',
-    statuses: ['sem_pagamento', 'estornado'],
-    Icon: CircleDollarSign,
-  },
-  {
-    key: 'pagamento_parcial',
-    label: 'Pgto. Parcial',
-    statuses: ['pagamento_parcial'],
-    Icon: Coins,
-  },
-  {
-    key: 'pago_total',
-    label: 'Pago Total',
-    statuses: ['pago_total'],
-    Icon: BadgeCheck,
-  },
-];
+export { COLUNAS_KANBAN, RAIAS_FINANCEIRAS, ordenarCardsCelulaKanban };
 
 /**
  * Retorna o comportamento de scroll respeitando a preferência do sistema `prefers-reduced-motion`.
@@ -62,27 +31,6 @@ const verificarViewportMobile = () => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return Boolean(window.matchMedia('(max-width: 767px)')?.matches);
 };
-
-/**
- * Ordena os cartões dentro de uma célula priorizando `estornado` no topo e, em seguida,
- * ordenando por `prazo_entrega` ascendente (nulos por último) com desempate estável por `id`.
- *
- * @param {Array<object>} cards Lista de pedidos da célula.
- * @returns {Array<object>} Cópia ordenada dos cartões.
- */
-export function ordenarCardsCelulaKanban(cards) {
-  return [...cards].sort((a, b) => {
-    const aEstornado = a.status_financeiro === 'estornado' ? 0 : 1;
-    const bEstornado = b.status_financeiro === 'estornado' ? 0 : 1;
-    if (aEstornado !== bEstornado) return aEstornado - bEstornado;
-
-    const prazoA = a.prazo_entrega || '\uffff';
-    const prazoB = b.prazo_entrega || '\uffff';
-    if (prazoA !== prazoB) return prazoA < prazoB ? -1 : 1;
-
-    return (a.id || 0) - (b.id || 0);
-  });
-}
 
 /**
  * Quadro Kanban de 6 colunas e 3 raias horizontais por situação financeira
@@ -263,12 +211,7 @@ const KanbanBoard = ({
 
           {RAIAS_FINANCEIRAS.map((raia) => {
             const IconeRaia = raia.Icon;
-            const pedidosRaia = pedidosConfirmados.filter((p) => {
-              if (raia.key === 'sem_pagamento') {
-                return !p.status_financeiro || raia.statuses.includes(p.status_financeiro);
-              }
-              return raia.statuses.includes(p.status_financeiro);
-            });
+            const pedidosRaia = filtrarPedidosPorRaia(pedidosConfirmados, raia);
             const totalRaia = pedidosRaia.length;
             const qtdEtapaMobile = pedidosRaia.filter((p) => p.status_producao === etapaMobile).length;
             const qtdEstornados =
