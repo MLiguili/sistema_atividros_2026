@@ -474,6 +474,44 @@ export function usePedidosOperacao() {
     atualizarContadoresServidor();
   };
 
+  /**
+   * Sincroniza localmente os anexos e metadados de capa de um pedido após upload, troca de capa ou exclusão.
+   *
+   * @param {object} pedidoAlvo Pedido atualizado.
+   * @param {Array<object>} novosAnexos Lista atualizada de anexos do pedido.
+   */
+  const atualizarAnexosPedido = (pedidoAlvo, novosAnexos) => {
+    const capa = (novosAnexos || []).find((item) => item.eh_capa) || null;
+    const capaAnexoId = capa ? capa.id : null;
+    const capaMiniaturaUrl =
+      capaAnexoId !== null ? `/pedidos/${pedidoAlvo.id}/anexos/${capaAnexoId}/miniatura` : null;
+
+    setPedidos((lista) =>
+      lista.map((p) =>
+        p.id === pedidoAlvo.id
+          ? {
+              ...p,
+              capa_anexo_id: capaAnexoId,
+              capa_miniatura_url: capaMiniaturaUrl,
+            }
+          : p,
+      ),
+    );
+
+    if (detalheAberto && pedidoDetalhe?.id === pedidoAlvo.id) {
+      setPedidoDetalhe((atual) =>
+        atual && atual.id === pedidoAlvo.id
+          ? {
+              ...atual,
+              anexos: novosAnexos,
+              capa_anexo_id: capaAnexoId,
+              capa_miniatura_url: capaMiniaturaUrl,
+            }
+          : atual,
+      );
+    }
+  };
+
   const mudarStatus = async (pedido, eixo, novoStatus) => {
     try {
       const resp = await api.patch(`/pedidos/${pedido.id}/status`, { eixo, novo_status: novoStatus });
@@ -611,6 +649,7 @@ export function usePedidosOperacao() {
     fecharPagamento,
     notificar,
     sincronizarPedido,
+    atualizarAnexosPedido,
     mudarStatus,
     baixarPdf,
     excluirPedido,

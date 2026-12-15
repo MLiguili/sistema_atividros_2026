@@ -158,6 +158,7 @@ def opcoes_carregamento_pedido():
         selectinload(Pedido.itens).selectinload(ItemPedido.fundo),
         selectinload(Pedido.pagamentos),
         selectinload(Pedido.eventos),
+        selectinload(Pedido.anexos),
     )
 
 

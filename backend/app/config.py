@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     log_level: str = "INFO"
     validade_orcamento_dias_uteis: int = Field(default=5, ge=1, le=365)
+    upload_dir: str = "./uploads"
+    cookie_secure: bool = False
 
     model_config = {"env_file": ".env"}
 

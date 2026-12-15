@@ -287,8 +287,39 @@
   border: 1px dashed var(--at-color-border-strong);
 }
 
+.at-tv-card__body {
+  display: flex;
+  align-items: center;
+  gap: var(--at-space-3);
+  min-width: 0;
+}
+
+.at-tv-card__thumb {
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  border-radius: var(--at-radius-md);
+  object-fit: cover;
+  border: 1px solid var(--at-color-border-subtle);
+  background-color: var(--at-color-bg-subtle);
+  display: block;
+}
+
+.at-tv-card__info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 /* Fallback seguro em telas menores (1280px e abaixo) */
 @media (max-width: 1365px) {
+  .at-tv-card__thumb {
+    width: 52px;
+    height: 52px;
+  }
+
   .at-tv-board {
     overflow-x: auto;
   }
@@ -313,6 +344,12 @@
 
 /* Escala para TVs 4K (3840x2160) */
 @media (min-width: 2560px) {
+  .at-tv-card__thumb {
+    width: 112px;
+    height: 112px;
+    border-radius: var(--at-radius-lg);
+  }
+
   .at-tv-header {
     min-height: 76px;
     padding: var(--at-space-3) var(--at-space-6);

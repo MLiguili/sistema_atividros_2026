@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db.session import obter_db
 from app.models.cliente import Cliente
-from app.models.pedido import Pedido, PedidoEvento, StatusGeral, StatusProducao
+from app.models.pedido import Pedido, PedidoAnexo, PedidoEvento, StatusGeral, StatusProducao
 from app.schemas.pedido import (
     AtualizarStatusPedido,
     ConfirmarBaixaEstoque,
@@ -19,9 +19,11 @@ from app.schemas.pedido import (
     RespostaPagamentoPedido,
     RespostaParametrosPedido,
     RespostaPedido,
+    RespostaPedidoListagem,
     RespostaPedidosPaginados,
     RespostaPrevisaoBaixa,
 )
+from app.services.anexos import remover_arquivos_fisicos
 from app.services.autenticacao import obter_usuario_atual
 from app.services.datas import adicionar_dias_uteis, obter_data_atual_loja
 from app.services.gerador_pdf import gerar_binary_pdf
@@ -136,15 +138,27 @@ async def listar_pedidos_paginado(
         itens = []
         tem_mais = offset < total_filtrado
     else:
+        subq_capa = (
+            select(PedidoAnexo.id)
+            .where(PedidoAnexo.pedido_id == Pedido.id, PedidoAnexo.eh_capa.is_(True))
+            .limit(1)
+            .scalar_subquery()
+        )
         stmt_itens = _aplicar_filtros_pedidos(
-            select(Pedido).options(*opcoes_carregamento_pedido_resumo()),
+            select(Pedido, subq_capa.label("capa_anexo_id")).options(
+                *opcoes_carregamento_pedido_resumo()
+            ),
             cliente_id=cliente_id,
             status_geral=status_geral,
             status_producao=status_producao,
             q=q,
         )
         stmt_itens = stmt_itens.order_by(Pedido.criado_em.desc(), Pedido.id.desc()).limit(limit).offset(offset)
-        itens = (await db.execute(stmt_itens)).scalars().unique().all()
+        linhas = (await db.execute(stmt_itens)).unique().all()
+        itens = [
+            RespostaPedidoListagem.model_validate(pedido).model_copy(update={"capa_anexo_id": capa_id})
+            for pedido, capa_id in linhas
+        ]
         tem_mais = (offset + len(itens)) < total_filtrado
 
     return RespostaPedidosPaginados(
@@ -230,8 +244,15 @@ async def deletar_pedido(
             detail="Estorne os pagamentos ativos antes de excluir o pedido",
         )
 
+    caminhos_anexos = [
+        caminho
+        for anexo in pedido.anexos
+        for caminho in (anexo.caminho_arquivo, anexo.caminho_miniatura)
+        if caminho
+    ]
     await db.delete(pedido)
     await db.commit()
+    remover_arquivos_fisicos(caminhos_anexos)
 
 
 @router.patch("/{pedido_id}/status", response_model=RespostaPedido)

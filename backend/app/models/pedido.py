@@ -11,11 +11,13 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -91,6 +93,15 @@ class TipoDesconto(StrEnum):
 
     valor = "valor"
     percentual = "percentual"
+
+
+class TipoAnexo(StrEnum):
+    """
+    Categorias de mídia suportadas em anexos de pedidos.
+    """
+
+    imagem = "imagem"
+    video = "video"
 
 
 class FormaPagamento(StrEnum):
@@ -181,6 +192,12 @@ class Pedido(Base):
     )
     eventos: Mapped[list["PedidoEvento"]] = relationship(
         "PedidoEvento", back_populates="pedido", cascade="all, delete-orphan"
+    )
+    anexos: Mapped[list["PedidoAnexo"]] = relationship(
+        "PedidoAnexo",
+        back_populates="pedido",
+        cascade="all, delete-orphan",
+        order_by="PedidoAnexo.criado_em",
     )
 
 
@@ -318,3 +335,43 @@ class PedidoEvento(Base):
     )
 
     pedido: Mapped["Pedido"] = relationship("Pedido", back_populates="eventos")
+
+
+class PedidoAnexo(Base):
+    """
+    Mídia (imagem ou vídeo) anexada a um pedido, com suporte a miniatura e imagem de capa.
+    """
+
+    __tablename__ = "pedido_anexos"
+    __table_args__ = (
+        CheckConstraint("tamanho_bytes > 0", name="ck_pedido_anexos_tamanho_pos"),
+        CheckConstraint("tipo != 'video' OR NOT eh_capa", name="ck_pedido_anexos_video_sem_capa"),
+        Index(
+            "uq_pedido_anexos_capa_unica",
+            "pedido_id",
+            unique=True,
+            sqlite_where=text("eh_capa = 1"),
+            postgresql_where=text("eh_capa = true"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pedido_id: Mapped[int] = mapped_column(
+        ForeignKey("pedidos.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    tipo: Mapped[TipoAnexo] = mapped_column(
+        Enum(TipoAnexo, name="tipoanexo"), nullable=False
+    )
+    nome_original: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    tamanho_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    caminho_arquivo: Mapped[str] = mapped_column(String(500), unique=True, nullable=False)
+    caminho_miniatura: Mapped[str | None] = mapped_column(String(500), unique=True, nullable=True)
+    largura: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    altura: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    eh_capa: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True, nullable=False
+    )
+
+    pedido: Mapped["Pedido"] = relationship("Pedido", back_populates="anexos")

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import autenticacao, calculadora, clientes, dashboard, estoque, pedidos
+from app.api import autenticacao, calculadora, clientes, dashboard, estoque, pedido_anexos, pedidos
 from app.config import settings
 
 logging.basicConfig(
@@ -49,6 +49,7 @@ app.include_router(autenticacao.router)
 app.include_router(estoque.router)
 app.include_router(clientes.router)
 app.include_router(pedidos.router)
+app.include_router(pedido_anexos.router)
 app.include_router(calculadora.router)
 app.include_router(dashboard.router)
 

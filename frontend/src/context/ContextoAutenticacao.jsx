@@ -74,9 +74,10 @@ export const ProvedorAutenticacao = ({ children }) => {
   };
 
   /**
-   * Encerra a sessão local removendo o token JWT armazenado.
+   * Encerra a sessão local removendo o token JWT armazenado e limpando o cookie de mídia.
    */
   const logout = () => {
+    api.post('/autenticacao/sair').catch(() => {});
     limparCacheBaseOperacao();
     localStorage.removeItem('token_atividros');
     setUsuario(null);

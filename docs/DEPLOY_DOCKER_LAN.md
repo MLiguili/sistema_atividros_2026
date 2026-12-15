@@ -67,15 +67,23 @@ Acesso local no próprio notebook: `http://localhost:8080`
 
 ## 5. Operação Diária, Backup e Atualização
 
-- **Parar sem perder dados:** `docker compose down` *(os dados permanecem no volume `atividros_pgdata`)*
+- **Parar sem perder dados:** `docker compose down` *(os dados permanecem nos volumes `atividros_pgdata` e `atividros_uploads`)*
 - **Subir novamente:** `docker compose up -d`
 - **Backup manual do PostgreSQL:**
   ```bash
   docker compose exec -T db pg_dump -U atividros atividros > backup_atividros.sql
   ```
-- **Restaurar backup:**
+- **Restaurar backup do PostgreSQL:**
   ```bash
   Get-Content backup_atividros.sql | docker compose exec -T db psql -U atividros -d atividros
+  ```
+- **Backup dos anexos (`atividros_uploads`):**
+  ```bash
+  docker run --rm -v atividros_uploads:/dados:ro -v "${PWD}:/backup" alpine tar czf /backup/backup_uploads.tar.gz -C /dados .
+  ```
+- **Restaurar anexos (`atividros_uploads`):**
+  ```bash
+  docker run --rm -v atividros_uploads:/dados -v "${PWD}:/backup" alpine sh -c "rm -rf /dados/* && tar xzf /backup/backup_uploads.tar.gz -C /dados"
   ```
 - **Atualizar após `git pull`:**
   ```bash

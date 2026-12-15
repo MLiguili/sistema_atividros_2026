@@ -9,6 +9,7 @@ from app.models.pedido import (
     StatusFinanceiro,
     StatusGeral,
     StatusProducao,
+    TipoAnexo,
     TipoDesconto,
     TipoItemPedido,
 )
@@ -283,6 +284,43 @@ class MaterialBaixado(BaseModel):
     em_ruptura: bool
 
 
+class RespostaPedidoAnexo(BaseModel):
+    """
+    Metadados públicos de um anexo de mídia vinculado a um pedido.
+    """
+
+    id: int
+    pedido_id: int
+    tipo: TipoAnexo
+    nome_original: str
+    mime_type: str
+    tamanho_bytes: int
+    largura: int | None = None
+    altura: int | None = None
+    eh_capa: bool = False
+    criado_em: datetime
+    caminho_miniatura: str | None = Field(default=None, exclude=True)
+    model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def url_arquivo(self) -> str:
+        """
+        Retorna a rota relativa autenticada do arquivo original.
+        """
+        return f"/pedidos/{self.pedido_id}/anexos/{self.id}/arquivo"
+
+    @computed_field
+    @property
+    def url_miniatura(self) -> str | None:
+        """
+        Retorna a rota relativa autenticada da miniatura WebP quando disponível.
+        """
+        if self.tipo == TipoAnexo.imagem and self.caminho_miniatura:
+            return f"/pedidos/{self.pedido_id}/anexos/{self.id}/miniatura"
+        return None
+
+
 class RespostaPedido(BaseModel):
     """
     Representação completa do pedido com itens, molduras, pagamentos, eventos e cliente.
@@ -311,7 +349,16 @@ class RespostaPedido(BaseModel):
     itens: list[RespostaItemPedido] = []
     pagamentos: list[RespostaPagamentoPedido] = []
     eventos: list[RespostaEventoPedido] = []
+    anexos: list[RespostaPedidoAnexo] = []
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def capa_anexo_id(self) -> int | None:
+        """
+        Identificador da imagem definida como capa do pedido, se existir.
+        """
+        return next((anexo.id for anexo in self.anexos if anexo.eh_capa), None)
 
     @computed_field
     @property
@@ -379,6 +426,17 @@ class RespostaPedidoListagem(RespostaPedidoResumo):
 
     atualizado_em: datetime
     cliente: RespostaClienteResumo | None = None
+    capa_anexo_id: int | None = None
+
+    @computed_field
+    @property
+    def capa_miniatura_url(self) -> str | None:
+        """
+        URL relativa da miniatura da imagem de capa exibida nos cards do Modo TV.
+        """
+        if self.capa_anexo_id is None:
+            return None
+        return f"/pedidos/{self.id}/anexos/{self.capa_anexo_id}/miniatura"
 
     @computed_field
     @property
