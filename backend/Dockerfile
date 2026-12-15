@@ -25,7 +25,8 @@ COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN sed -i 's/\r$//' /app/docker-entrypoint.sh \
     && chmod +x /app/docker-entrypoint.sh \
     && useradd --create-home --shell /bin/sh appuser \
-    && chown -R appuser:appuser /app
+    && mkdir -p /app/uploads \
+    && chown -R appuser:appuser /app /app/uploads
 
 USER appuser
 

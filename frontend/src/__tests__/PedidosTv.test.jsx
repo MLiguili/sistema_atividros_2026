@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -285,5 +285,72 @@ describe('PedidosTv — Modo TV em Tela Cheia (/pedidos/tv | #39)', () => {
       '2026-12-15',
     );
     expect(ordenados.map((p) => p.id)).toEqual([5, 4, 3, 2, 1]);
+  });
+
+  it('exibe miniatura da capa quando capa_miniatura_url existe e oculta em fallback sem placeholder vazio', async () => {
+    api.get.mockResolvedValue({
+      data: {
+        itens: [
+          {
+            id: 21,
+            numero_pedido: '202600221',
+            status_geral: 'confirmado',
+            status_producao: 'em_producao',
+            status_financeiro: 'pago_total',
+            prazo_entrega: diaRelativoIso(2),
+            valor_total: 400,
+            saldo_devedor: 0,
+            capa_anexo_id: 99,
+            capa_miniatura_url: '/pedidos/21/anexos/99/miniatura',
+            cliente: { nome: 'Lucia', sobrenome: 'Moldura' },
+          },
+          {
+            id: 22,
+            numero_pedido: '202600222',
+            status_geral: 'confirmado',
+            status_producao: 'na_fila',
+            status_financeiro: 'sem_pagamento',
+            prazo_entrega: null,
+            valor_total: 250,
+            saldo_devedor: 250,
+            capa_anexo_id: null,
+            capa_miniatura_url: null,
+            cliente: { nome: 'Marcos', sobrenome: 'Vidro' },
+          },
+        ],
+        total: 2,
+        limit: 200,
+        offset: 0,
+        tem_mais: false,
+        contadores_geral: { todos: 2, confirmado: 2, rascunho: 0, entregue: 0, cancelado: 0, arquivado: 0 },
+      },
+    });
+
+    const { container } = render(
+      <ProvedorToast>
+        <MemoryRouter initialEntries={['/pedidos/tv']}>
+          <Routes>
+            <Route path="/pedidos/tv" element={<PedidosTv />} />
+          </Routes>
+        </MemoryRouter>
+        <ToastRegion />
+      </ProvedorToast>,
+    );
+
+    const cardComFoto = await screen.findByRole('article', { name: 'Pedido 202600221' });
+    const cardSemFoto = screen.getByRole('article', { name: 'Pedido 202600222' });
+
+    const imgCapa = cardComFoto.querySelector('img.at-tv-card__thumb');
+    expect(imgCapa).not.toBeNull();
+    expect(imgCapa.getAttribute('src')).toBe('/api/pedidos/21/anexos/99/miniatura');
+    expect(cardSemFoto.querySelector('.at-tv-card__body')).toBeNull();
+    expect(cardSemFoto.querySelector('img')).toBeNull();
+
+    expect(container.textContent).not.toMatch(/R\$/);
+    expect(container.querySelectorAll('.at-tv-card button, .at-tv-card a')).toHaveLength(0);
+
+    fireEvent.error(imgCapa);
+    expect(cardComFoto.querySelector('img.at-tv-card__thumb')).toBeNull();
+    expect(cardComFoto.getByText ? cardComFoto.getByText('Lucia Moldura') : within(cardComFoto).getByText('Lucia Moldura')).toBeInTheDocument();
   });
 });

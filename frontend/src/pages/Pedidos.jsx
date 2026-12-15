@@ -64,6 +64,7 @@ const Pedidos = () => {
     fecharPagamento,
     notificar,
     sincronizarPedido,
+    atualizarAnexosPedido,
     mudarStatus,
     baixarPdf,
     excluirPedido,
@@ -168,6 +169,8 @@ const Pedidos = () => {
         onMudarStatus={mudarStatus}
         onBaixarPdf={baixarPdf}
         onExcluirPedido={excluirPedido}
+        onAnexosAtualizados={atualizarAnexosPedido}
+        onNotificar={notificar}
         pedidoBaixa={pedidoBaixa}
         onFecharBaixa={() => setPedidoBaixa(null)}
         onConfirmadoBaixa={(resp) => {

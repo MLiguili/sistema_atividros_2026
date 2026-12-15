@@ -39,6 +39,10 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
       VALIDADE_ORCAMENTO_DIAS_UTEIS: ${VALIDADE_ORCAMENTO_DIAS_UTEIS:-5}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/app/uploads}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - atividros_uploads:/app/uploads
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
       interval: 10s
@@ -69,3 +73,4 @@ services:
 
 volumes:
   atividros_pgdata:
+  atividros_uploads:

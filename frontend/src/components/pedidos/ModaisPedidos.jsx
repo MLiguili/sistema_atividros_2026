@@ -33,6 +33,8 @@ import ModalPagamento from './ModalPagamento';
  *   onMudarStatus: (p: object, eixo: 'geral' | 'producao', novoStatus: string) => Promise<void>,
  *   onBaixarPdf: (p: object) => Promise<void>,
  *   onExcluirPedido: (p: object) => Promise<void>,
+ *   onAnexosAtualizados?: (p: object, anexos: Array<object>) => void,
+ *   onNotificar?: (msg: string, tipo?: 'success' | 'danger' | 'warning' | 'info') => void,
  *   pedidoBaixa: object | null,
  *   onFecharBaixa: () => void,
  *   onConfirmadoBaixa: (resp: object) => void,
@@ -72,6 +74,8 @@ const ModaisPedidos = ({
   onMudarStatus,
   onBaixarPdf,
   onExcluirPedido,
+  onAnexosAtualizados,
+  onNotificar,
   pedidoBaixa,
   onFecharBaixa,
   onConfirmadoBaixa,
@@ -112,6 +116,8 @@ const ModaisPedidos = ({
       onMudarStatus={onMudarStatus}
       onBaixarPdf={onBaixarPdf}
       onExcluirPedido={onExcluirPedido}
+      onAnexosAtualizados={onAnexosAtualizados}
+      onNotificar={onNotificar}
     />
     <ModalBaixaEstoque
       open={Boolean(pedidoBaixa)}

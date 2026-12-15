@@ -1,3 +1,5 @@
+import api from '../api/config';
+
 /**
  * Formata um valor numérico como moeda brasileira (R$ X.XXX,XX).
  *
@@ -160,4 +162,38 @@ export const formatarNomeCliente = (cliente, clienteId = null) => {
     .join(' ');
   if (nomeCompleto) return nomeCompleto;
   return clienteId != null ? `Cliente #${clienteId}` : 'Cliente não identificado';
+};
+
+/**
+ * Resolve uma rota relativa de mídia do backend usando o baseURL configurado na API.
+ *
+ * @param {string | null | undefined} caminho Caminho relativo retornado pelo backend.
+ * @returns {string} URL pronta para consumo em tags img e video.
+ */
+export const resolverUrlMidia = (caminho) => {
+  if (!caminho) return '';
+  const valor = String(caminho).trim();
+  if (!valor) return '';
+  if (/^(https?:|blob:|data:)/i.test(valor)) return valor;
+
+  const base = String(api?.defaults?.baseURL || '/api').replace(/\/+$/, '');
+  const relativo = valor.startsWith('/') ? valor : `/${valor}`;
+  if (base && (relativo === base || relativo.startsWith(`${base}/`))) {
+    return relativo;
+  }
+  return `${base}${relativo}`;
+};
+
+/**
+ * Formata quantidade de bytes em rótulo legível em português (B, KB ou MB).
+ *
+ * @param {number | null | undefined} bytes Tamanho do arquivo em bytes.
+ * @returns {string} Tamanho formatado para exibição.
+ */
+export const formatarTamanhoArquivo = (bytes) => {
+  const valor = Number(bytes || 0);
+  if (!Number.isFinite(valor) || valor <= 0) return '0 B';
+  if (valor < 1024) return `${Math.round(valor)} B`;
+  if (valor < 1024 * 1024) return `${Math.round(valor / 1024)} KB`;
+  return `${(valor / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
 };

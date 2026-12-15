@@ -19,7 +19,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 import { useToast } from '../context/ContextoToast';
 import { buscarTodosPedidosConfirmados } from '../services/pedidosKanbanService';
 import { obterDataHojeIsoLocal } from '../utils/datas';
-import { formatarNomeCliente } from '../utils/formatadores';
+import { formatarNomeCliente, resolverUrlMidia } from '../utils/formatadores';
 import {
   COLUNAS_KANBAN,
   RAIAS_FINANCEIRAS,
@@ -52,6 +52,70 @@ function renderizarIconeUrgencia(estado) {
   if (estado === 'normal') return <Calendar size={13} aria-hidden="true" />;
   return <Clock size={13} aria-hidden="true" />;
 }
+
+/**
+ * Cartão individual somente leitura exibido nas colunas do Modo TV com miniatura opcional da capa.
+ *
+ * @param {{ pedido: object, hojeIso: string }} props Dados do pedido e data local de referência.
+ * @returns {JSX.Element} Card formatado para leitura a distância.
+ */
+const CardPedidoTv = ({ pedido, hojeIso }) => {
+  const [erroThumb, setErroThumb] = useState(false);
+  const urlCapa = resolverUrlMidia(pedido.capa_miniatura_url);
+
+  useEffect(() => {
+    setErroThumb(false);
+  }, [urlCapa]);
+
+  const urgencia = classificarUrgenciaPrazo(pedido.prazo_entrega, hojeIso);
+  const nomeCliente = formatarNomeCliente(pedido.cliente, pedido.cliente_id);
+  const exibirThumb = Boolean(urlCapa) && !erroThumb;
+
+  return (
+    <article
+      className={`at-tv-card ${urgencia.cardClass}`.trim()}
+      aria-label={`Pedido ${pedido.numero_pedido}`}
+    >
+      <div className="at-tv-card__top">
+        <span className="at-tv-card__numero at-num">#{pedido.numero_pedido}</span>
+        <span className={`at-tv-prazo ${urgencia.badgeClass}`}>
+          {renderizarIconeUrgencia(urgencia.estado)}
+          <span>{urgencia.label}</span>
+        </span>
+      </div>
+
+      {exibirThumb ? (
+        <div className="at-tv-card__body">
+          <img
+            className="at-tv-card__thumb"
+            src={urlCapa}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setErroThumb(true)}
+          />
+          <div className="at-tv-card__info">
+            <p className="at-tv-card__cliente">{nomeCliente}</p>
+            {pedido.status_financeiro === 'estornado' && (
+              <div>
+                <StatusBadge eixo="financeiro" status="estornado" />
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="at-tv-card__cliente">{nomeCliente}</p>
+          {pedido.status_financeiro === 'estornado' && (
+            <div>
+              <StatusBadge eixo="financeiro" status="estornado" />
+            </div>
+          )}
+        </>
+      )}
+    </article>
+  );
+};
 
 /**
  * Painel de Produção em Tela Cheia (/pedidos/tv) somente leitura para TVs da oficina (1920x1080 e 4K).
@@ -302,36 +366,9 @@ const PedidosTv = () => {
                             {cards.length === 0 ? (
                               <div className="at-tv-cell--vazia" aria-hidden="true" />
                             ) : (
-                              cards.map((pedido) => {
-                                const urgencia = classificarUrgenciaPrazo(pedido.prazo_entrega, hojeIso);
-                                return (
-                                  <article
-                                    key={pedido.id}
-                                    className={`at-tv-card ${urgencia.cardClass}`.trim()}
-                                    aria-label={`Pedido ${pedido.numero_pedido}`}
-                                  >
-                                    <div className="at-tv-card__top">
-                                      <span className="at-tv-card__numero at-num">
-                                        #{pedido.numero_pedido}
-                                      </span>
-                                      <span className={`at-tv-prazo ${urgencia.badgeClass}`}>
-                                        {renderizarIconeUrgencia(urgencia.estado)}
-                                        <span>{urgencia.label}</span>
-                                      </span>
-                                    </div>
-
-                                    <p className="at-tv-card__cliente">
-                                      {formatarNomeCliente(pedido.cliente, pedido.cliente_id)}
-                                    </p>
-
-                                    {pedido.status_financeiro === 'estornado' && (
-                                      <div>
-                                        <StatusBadge eixo="financeiro" status="estornado" />
-                                      </div>
-                                    )}
-                                  </article>
-                                );
-                              })
+                              cards.map((pedido) => (
+                                <CardPedidoTv key={pedido.id} pedido={pedido} hojeIso={hojeIso} />
+                              ))
                             )}
                           </div>
                         );

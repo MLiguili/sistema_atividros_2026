@@ -15,6 +15,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import Callout from '../ui/Callout';
+import PedidoAnexosSection from './PedidoAnexosSection';
 import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
 
 /**
@@ -33,7 +34,9 @@ import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } fr
  *   onAbrirPagamento: (p: object) => void,
  *   onMudarStatus: (p: object, eixo: 'geral' | 'producao', novoStatus: string) => Promise<void>,
  *   onBaixarPdf: (p: object) => Promise<void>,
- *   onExcluirPedido: (p: object) => Promise<void>
+ *   onExcluirPedido: (p: object) => Promise<void>,
+ *   onAnexosAtualizados?: (p: object, anexos: Array<object>) => void,
+ *   onNotificar?: (msg: string, tipo?: 'success' | 'danger' | 'warning' | 'info') => void
  * }} props Propriedades do detalhe.
  * @returns {JSX.Element | null} Modal de detalhe do pedido.
  */
@@ -51,6 +54,8 @@ const PedidoDetalhe = ({
   onMudarStatus,
   onBaixarPdf,
   onExcluirPedido,
+  onAnexosAtualizados,
+  onNotificar,
 }) => {
   const [confirmCancelar, setConfirmCancelar] = useState(false);
   const [confirmExcluir, setConfirmExcluir] = useState(false);
@@ -323,6 +328,14 @@ const PedidoDetalhe = ({
               ))}
             </div>
           </section>
+
+          <PedidoAnexosSection
+            pedidoId={pedido.id}
+            statusGeral={pedido.status_geral}
+            anexos={pedido.anexos || []}
+            onAnexosAtualizados={(novosAnexos) => onAnexosAtualizados?.(pedido, novosAnexos)}
+            onNotificar={onNotificar}
+          />
 
           <section>
             <h3 style={{ marginBottom: 'var(--at-space-2)' }}>Histórico de Eventos</h3>
