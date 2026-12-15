@@ -31,6 +31,9 @@ import {
  *   onClienteCriado: (cliente: object) => void,
  *   catalogos: object,
  *   parametros?: object | null,
+ *   carregandoDados?: boolean,
+ *   erroDados?: string,
+ *   onTentarNovamenteDados?: () => void,
  *   onSalvo: (pedido: object) => void
  * }} props Propriedades do formulário.
  * @returns {JSX.Element | null} Formulário de pedido.
@@ -44,6 +47,9 @@ const PedidoForm = ({
   onClienteCriado,
   catalogos,
   parametros = null,
+  carregandoDados = false,
+  erroDados = '',
+  onTentarNovamenteDados,
   onSalvo,
 }) => {
   const [clienteId, setClienteId] = useState('');
@@ -117,7 +123,7 @@ const PedidoForm = ({
       setItens(itemInicialCalculadora ? [itemInicialCalculadora] : []);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, pedidoEdicao, itemInicialCalculadora]);
+  }, [open, pedidoEdicao, itemInicialCalculadora, carregandoDados]);
 
   useEffect(() => {
     if (!open || pedidoEdicao || validadeEditadaManual || !parametros?.validade_padrao_sugerida) {
@@ -245,6 +251,25 @@ const PedidoForm = ({
       >
         {erro && <Callout variant="danger">{erro}</Callout>}
 
+        {erroDados ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)' }}>
+            <Callout variant="danger">{erroDados}</Callout>
+            <div className="at-actions" style={{ justifyContent: 'flex-end' }}>
+              <Button type="button" variant="secondary" onClick={onClose}>
+                Fechar
+              </Button>
+              {onTentarNovamenteDados && (
+                <Button type="button" variant="primary" onClick={onTentarNovamenteDados}>
+                  Tentar novamente
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : carregandoDados ? (
+          <p className="at-muted" aria-busy="true">
+            Carregando catálogos e dados do orçamento...
+          </p>
+        ) : (
         <form onSubmit={salvarPedido} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-4)' }}>
           <div style={{ display: 'flex', gap: 'var(--at-space-2)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <div style={{ flex: 1, minWidth: 240 }}>
@@ -491,11 +516,12 @@ const PedidoForm = ({
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancelar
             </Button>
-            <Button type="submit" variant="primary" loading={salvando}>
+            <Button type="submit" variant="primary" loading={salvando} disabled={carregandoDados || Boolean(erroDados)}>
               {pedidoEdicao ? 'Salvar Alterações' : 'Criar Orçamento (Rascunho)'}
             </Button>
           </div>
         </form>
+        )}
       </Dialog>
 
       <ModalAdicionarItemPedido

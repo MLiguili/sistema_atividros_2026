@@ -161,6 +161,13 @@ def opcoes_carregamento_pedido():
     )
 
 
+def opcoes_carregamento_pedido_resumo():
+    """
+    Retorna eager-load mínimo (apenas cliente) para listagens leves de pedidos sem carregar coleções filhas.
+    """
+    return (selectinload(Pedido.cliente),)
+
+
 async def carregar_pedido_completo(pedido_id: int, db: AsyncSession) -> Pedido:
     """
     Busca um pedido completo por ID com todos os relacionamentos carregados ou lança HTTP 404.

@@ -2,8 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/config';
 import { useToast } from '../context/ContextoToast';
+import {
+  adicionarClienteAoCache,
+  carregarBaseOperacaoComCache,
+  possuiBaseOperacaoEmCache,
+} from '../services/baseOperacaoPedidosCache';
 
 const LIMITE_LISTA = 20;
+const LIMITE_KANBAN = 200;
 
 const CONTADORES_VAZIOS = {
   todos: 0,
@@ -13,6 +19,31 @@ const CONTADORES_VAZIOS = {
   cancelado: 0,
   arquivado: 0,
 };
+
+const CATALOGOS_VAZIOS = {
+  molduras: [],
+  vidros: [],
+  fundos: [],
+  tabelaVidro: [],
+  tabelaFundo: [],
+  tabelaPaspatour: [],
+};
+
+/**
+ * Verifica se o objeto de pedido já possui o grafo completo (itens, pagamentos e eventos)
+ * carregado em memória, dispensando nova chamada a GET /pedidos/{id}.
+ *
+ * @param {object | null | undefined} pedido Objeto de pedido (resumo ou completo).
+ * @returns {boolean} Verdadeiro se o pedido já estiver completo.
+ */
+export function pedidoEhCompleto(pedido) {
+  return Boolean(
+    pedido &&
+      Array.isArray(pedido.itens) &&
+      Array.isArray(pedido.pagamentos) &&
+      Array.isArray(pedido.eventos),
+  );
+}
 
 /**
  * Calcula a visibilidade de um pedido conforme a visão ativa (Kanban ou Lista) e filtro de status geral.
@@ -29,8 +60,8 @@ function pedidoVisivelNaVisao(pedido, visao, filtroGeral) {
 }
 
 /**
- * Hook de estado e operações da página de Pedidos: busca com debounce seguro, parâmetros da loja,
- * Kanban focado em pedidos confirmados, listagem paginada e sincronização de contadores.
+ * Hook de estado e operações da página de Pedidos: busca com debounce seguro, carga única
+ * otimizada no Kanban (limit=200), catálogos lazy com cache de sessão e modais sob demanda.
  *
  * @returns {object} Estado completo e ações para a página de Pedidos.
  */
@@ -44,6 +75,14 @@ export function usePedidosOperacao() {
   const [termoBusca, setTermoBusca] = useState(termoUrl);
   const ultimaUrlAplicadaRef = useRef(termoUrl);
   const requisicaoAtualRef = useRef(0);
+  const carregouAlgumaVezRef = useRef(false);
+
+  const reqDetalheRef = useRef(0);
+  const reqFormRef = useRef(0);
+  const reqPagamentoRef = useRef(0);
+  const ultimoAlvoDetalheRef = useRef(null);
+  const ultimoAlvoFormRef = useRef(null);
+  const ultimoAlvoPagamentoRef = useRef(null);
 
   const [visao, setVisao] = useState('kanban');
   const [filtroGeral, setFiltroGeral] = useState('');
@@ -56,59 +95,45 @@ export function usePedidosOperacao() {
   const [contadoresGeral, setContadoresGeral] = useState(CONTADORES_VAZIOS);
 
   const [clientes, setClientes] = useState([]);
-  const [catalogos, setCatalogos] = useState({
-    molduras: [],
-    vidros: [],
-    fundos: [],
-    tabelaVidro: [],
-    tabelaFundo: [],
-    tabelaPaspatour: [],
-  });
+  const [catalogos, setCatalogos] = useState(CATALOGOS_VAZIOS);
   const [parametros, setParametros] = useState(null);
-  const [carregando, setCarregando] = useState(true);
+
+  const [carregamentoInicial, setCarregamentoInicial] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
   const [carregandoMais, setCarregandoMais] = useState(false);
   const [erro, setErro] = useState('');
 
   const [formAberto, setFormAberto] = useState(false);
   const [pedidoEdicao, setPedidoEdicao] = useState(null);
   const [itemCalculadoraPendente, setItemCalculadoraPendente] = useState(null);
-  const [pedidoDetalhe, setPedidoDetalhe] = useState(null);
-  const [detalheRecemCriado, setDetalheRecemCriado] = useState(false);
-  const [pedidoBaixa, setPedidoBaixa] = useState(null);
-  const [pedidoPagamento, setPedidoPagamento] = useState(null);
+  const [carregandoForm, setCarregandoForm] = useState(false);
+  const [erroForm, setErroForm] = useState('');
 
-  const carregarBaseOperacao = useCallback(async () => {
-    try {
-      const [c, m, v, f, tv, tf, tp, paramsResp] = await Promise.all([
-        api.get('/clientes/'),
-        api.get('/estoque/molduras'),
-        api.get('/estoque/vidros'),
-        api.get('/estoque/fundos'),
-        api.get('/calculadora/tabela-vidro'),
-        api.get('/calculadora/tabela-fundo'),
-        api.get('/calculadora/tabela-paspatour'),
-        api.get('/pedidos/parametros').catch(() => ({ data: null })),
-      ]);
-      setClientes(c.data || []);
-      setCatalogos({
-        molduras: m.data || [],
-        vidros: v.data || [],
-        fundos: f.data || [],
-        tabelaVidro: tv.data || [],
-        tabelaFundo: tf.data || [],
-        tabelaPaspatour: tp.data || [],
-      });
-      if (paramsResp?.data && !Array.isArray(paramsResp.data) && paramsResp.data.validade_padrao_sugerida) {
-        setParametros(paramsResp.data);
-      }
-    } catch (err) {
-      setErro((atual) => atual || err.response?.data?.detail || 'Erro ao carregar catálogos.');
-    }
+  const [detalheAberto, setDetalheAberto] = useState(false);
+  const [pedidoDetalhe, setPedidoDetalhe] = useState(null);
+  const [carregandoDetalhe, setCarregandoDetalhe] = useState(false);
+  const [erroDetalhe, setErroDetalhe] = useState('');
+  const [detalheRecemCriado, setDetalheRecemCriado] = useState(false);
+
+  const [pedidoBaixa, setPedidoBaixa] = useState(null);
+
+  const [pagamentoAberto, setPagamentoAberto] = useState(false);
+  const [pedidoPagamento, setPedidoPagamento] = useState(null);
+  const [carregandoPagamento, setCarregandoPagamento] = useState(false);
+  const [erroPagamento, setErroPagamento] = useState('');
+
+  const garantirBaseOperacao = useCallback(async () => {
+    const base = await carregarBaseOperacaoComCache();
+    setClientes(base.clientes);
+    setCatalogos(base.catalogos);
+    setParametros(base.parametros);
+    return base;
   }, []);
 
-  useEffect(() => {
-    carregarBaseOperacao();
-  }, [carregarBaseOperacao]);
+  const registrarClienteCriado = useCallback((novoCliente) => {
+    setClientes((atual) => [novoCliente, ...atual]);
+    adicionarClienteAoCache(novoCliente);
+  }, []);
 
   useEffect(() => {
     if (termoUrl === ultimaUrlAplicadaRef.current) return;
@@ -142,45 +167,68 @@ export function usePedidosOperacao() {
     const idReq = ++requisicaoAtualRef.current;
 
     const carregar = async () => {
-      setCarregando(true);
+      if (carregouAlgumaVezRef.current) {
+        setAtualizando(true);
+      } else {
+        setCarregamentoInicial(true);
+      }
       setErro('');
       try {
         if (visao === 'kanban') {
-          const [respKanban, respContadores] = await Promise.all([
-            api.get('/pedidos/', {
-              params: {
-                status_geral: 'confirmado',
-                ...(termoUrl ? { q: termoUrl } : {}),
-              },
-            }),
-            api
-              .get('/pedidos/paginado', {
-                params: {
-                  limit: 1,
-                  offset: 0,
-                  ...(termoUrl ? { q: termoUrl } : {}),
-                },
-              })
-              .catch(() => ({ data: null })),
-          ]);
+          const resp = await api.get('/pedidos/paginado', {
+            params: {
+              status_geral: 'confirmado',
+              limit: LIMITE_KANBAN,
+              offset: 0,
+              ...(termoUrl ? { q: termoUrl } : {}),
+            },
+          });
           if (!ativo || idReq !== requisicaoAtualRef.current) return;
 
-          const listaKanban = Array.isArray(respKanban.data) ? respKanban.data : [];
-          setPedidos(listaKanban);
-          const contadoresResp = respContadores?.data?.contadores_geral;
-          if (contadoresResp) {
-            setContadoresGeral(contadoresResp);
-            setTotalLista(contadoresResp.todos ?? listaKanban.length);
-          } else {
+          const dados = resp.data;
+          if (Array.isArray(dados)) {
+            const listaConfirmados = dados.filter((p) => p.status_geral === 'confirmado');
+            setPedidos(listaConfirmados);
             setContadoresGeral({
               ...CONTADORES_VAZIOS,
-              confirmado: listaKanban.filter((p) => p.status_geral === 'confirmado').length,
-              rascunho: listaKanban.filter((p) => p.status_geral === 'rascunho').length,
-              todos: listaKanban.length,
+              confirmado: listaConfirmados.length,
+              rascunho: dados.filter((p) => p.status_geral === 'rascunho').length,
+              todos: dados.length,
             });
-            setTotalLista(listaKanban.length);
+            setTotalLista(dados.length);
+            setTemMais(false);
+          } else {
+            let itensAcumulados = Array.isArray(dados?.itens) ? [...dados.itens] : [];
+            let temMaisPagina = Boolean(dados?.tem_mais);
+            let offsetAtual = itensAcumulados.length;
+
+            // Guarda contra truncamento caso a oficina ultrapasse 200 pedidos confirmados simultâneos
+            while (temMaisPagina && offsetAtual > 0) {
+              const respExtra = await api.get('/pedidos/paginado', {
+                params: {
+                  status_geral: 'confirmado',
+                  limit: LIMITE_KANBAN,
+                  offset: offsetAtual,
+                  ...(termoUrl ? { q: termoUrl } : {}),
+                },
+              });
+              if (!ativo || idReq !== requisicaoAtualRef.current) return;
+              const dadosExtra = respExtra.data || {};
+              const lote = Array.isArray(dadosExtra.itens) ? dadosExtra.itens : [];
+              if (lote.length === 0) break;
+
+              const idsAtuais = new Set(itensAcumulados.map((p) => p.id));
+              itensAcumulados = [...itensAcumulados, ...lote.filter((p) => !idsAtuais.has(p.id))];
+              temMaisPagina = Boolean(dadosExtra.tem_mais);
+              offsetAtual += lote.length;
+            }
+
+            setPedidos(itensAcumulados);
+            const contadoresResp = dados?.contadores_geral || CONTADORES_VAZIOS;
+            setContadoresGeral(contadoresResp);
+            setTotalLista(contadoresResp.todos ?? itensAcumulados.length);
+            setTemMais(false);
           }
-          setTemMais(false);
         } else {
           const resp = await api.get('/pedidos/paginado', {
             params: {
@@ -212,7 +260,9 @@ export function usePedidosOperacao() {
         }
       } finally {
         if (ativo && idReq === requisicaoAtualRef.current) {
-          setCarregando(false);
+          carregouAlgumaVezRef.current = true;
+          setCarregamentoInicial(false);
+          setAtualizando(false);
         }
       }
     };
@@ -223,30 +273,196 @@ export function usePedidosOperacao() {
     };
   }, [visao, filtroGeral, termoUrl]);
 
+  const abrirDetalheExistente = useCallback(async (pedidoOuId) => {
+    ultimoAlvoDetalheRef.current = pedidoOuId;
+    setDetalheRecemCriado(false);
+    setErroDetalhe('');
+
+    if (typeof pedidoOuId === 'object' && pedidoEhCompleto(pedidoOuId)) {
+      reqDetalheRef.current += 1;
+      setPedidoDetalhe(pedidoOuId);
+      setCarregandoDetalhe(false);
+      setDetalheAberto(true);
+      return;
+    }
+
+    const idAlvo = typeof pedidoOuId === 'object' ? pedidoOuId?.id : pedidoOuId;
+    if (!idAlvo) return;
+
+    const reqId = ++reqDetalheRef.current;
+    setPedidoDetalhe(typeof pedidoOuId === 'object' ? pedidoOuId : { id: idAlvo });
+    setCarregandoDetalhe(true);
+    setDetalheAberto(true);
+
+    try {
+      const resp = await api.get(`/pedidos/${idAlvo}`);
+      if (reqId !== reqDetalheRef.current) return;
+      setPedidoDetalhe(resp.data);
+    } catch (err) {
+      if (reqId !== reqDetalheRef.current) return;
+      setErroDetalhe(err.response?.data?.detail || 'Não foi possível carregar os detalhes do pedido.');
+    } finally {
+      if (reqId === reqDetalheRef.current) {
+        setCarregandoDetalhe(false);
+      }
+    }
+  }, []);
+
+  const tentarNovamenteDetalhe = useCallback(() => {
+    if (ultimoAlvoDetalheRef.current !== null) {
+      abrirDetalheExistente(ultimoAlvoDetalheRef.current);
+    }
+  }, [abrirDetalheExistente]);
+
+  const fecharDetalhe = useCallback(() => {
+    reqDetalheRef.current += 1;
+    setDetalheAberto(false);
+    setPedidoDetalhe(null);
+    setCarregandoDetalhe(false);
+    setErroDetalhe('');
+    setDetalheRecemCriado(false);
+  }, []);
+
+  const carregarDadosFormulario = useCallback(
+    async (tipo, pedido = null) => {
+      ultimoAlvoFormRef.current = { tipo, pedido };
+      const precisaPedidoCompleto = tipo === 'edicao' && pedido && !pedidoEhCompleto(pedido);
+      const precisaBase = !possuiBaseOperacaoEmCache();
+
+      if (!precisaPedidoCompleto && !precisaBase) {
+        reqFormRef.current += 1;
+        setCarregandoForm(false);
+        setErroForm('');
+        if (tipo === 'edicao') setPedidoEdicao(pedido);
+        garantirBaseOperacao().catch(() => {});
+        return;
+      }
+
+      const reqId = ++reqFormRef.current;
+      setCarregandoForm(true);
+      setErroForm('');
+      try {
+        const [, pedidoCompleto] = await Promise.all([
+          garantirBaseOperacao(),
+          precisaPedidoCompleto ? api.get(`/pedidos/${pedido.id}`).then((r) => r.data) : Promise.resolve(pedido),
+        ]);
+        if (reqId !== reqFormRef.current) return;
+        if (tipo === 'edicao') {
+          setPedidoEdicao(pedidoCompleto);
+        }
+      } catch (err) {
+        if (reqId !== reqFormRef.current) return;
+        setErroForm(err.response?.data?.detail || 'Não foi possível carregar os catálogos ou o pedido.');
+      } finally {
+        if (reqId === reqFormRef.current) {
+          setCarregandoForm(false);
+        }
+      }
+    },
+    [garantirBaseOperacao],
+  );
+
+  const abrirNovoOrcamento = useCallback(() => {
+    setPedidoEdicao(null);
+    setItemCalculadoraPendente(null);
+    setFormAberto(true);
+    carregarDadosFormulario('novo', null);
+  }, [carregarDadosFormulario]);
+
+  const abrirEdicaoRascunho = useCallback(
+    (pedido) => {
+      reqDetalheRef.current += 1;
+      setDetalheAberto(false);
+      setPedidoDetalhe(null);
+      setDetalheRecemCriado(false);
+      setPedidoEdicao(pedido);
+      setItemCalculadoraPendente(null);
+      setFormAberto(true);
+      carregarDadosFormulario('edicao', pedido);
+    },
+    [carregarDadosFormulario],
+  );
+
+  const tentarNovamenteForm = useCallback(() => {
+    const ultimo = ultimoAlvoFormRef.current;
+    if (ultimo) {
+      carregarDadosFormulario(ultimo.tipo, ultimo.pedido);
+    }
+  }, [carregarDadosFormulario]);
+
+  const fecharForm = useCallback(() => {
+    reqFormRef.current += 1;
+    setFormAberto(false);
+    setCarregandoForm(false);
+    setErroForm('');
+    setItemCalculadoraPendente(null);
+  }, []);
+
+  const abrirPagamento = useCallback(async (pedido) => {
+    if (!pedido) return;
+    ultimoAlvoPagamentoRef.current = pedido;
+    setErroPagamento('');
+
+    if (pedidoEhCompleto(pedido)) {
+      reqPagamentoRef.current += 1;
+      setPedidoPagamento(pedido);
+      setCarregandoPagamento(false);
+      setPagamentoAberto(true);
+      return;
+    }
+
+    const reqId = ++reqPagamentoRef.current;
+    setPedidoPagamento(pedido);
+    setCarregandoPagamento(true);
+    setPagamentoAberto(true);
+
+    try {
+      const resp = await api.get(`/pedidos/${pedido.id}`);
+      if (reqId !== reqPagamentoRef.current) return;
+      setPedidoPagamento(resp.data);
+    } catch (err) {
+      if (reqId !== reqPagamentoRef.current) return;
+      setErroPagamento(err.response?.data?.detail || 'Não foi possível carregar os pagamentos do pedido.');
+    } finally {
+      if (reqId === reqPagamentoRef.current) {
+        setCarregandoPagamento(false);
+      }
+    }
+  }, []);
+
+  const tentarNovamentePagamento = useCallback(() => {
+    if (ultimoAlvoPagamentoRef.current) {
+      abrirPagamento(ultimoAlvoPagamentoRef.current);
+    }
+  }, [abrirPagamento]);
+
+  const fecharPagamento = useCallback(() => {
+    reqPagamentoRef.current += 1;
+    setPagamentoAberto(false);
+    setPedidoPagamento(null);
+    setCarregandoPagamento(false);
+    setErroPagamento('');
+  }, []);
+
   useEffect(() => {
     if (location.state?.itemCalculadora) {
       setItemCalculadoraPendente(location.state.itemCalculadora);
       setPedidoEdicao(null);
       setFormAberto(true);
+      carregarDadosFormulario('novo', null);
       navigate('/pedidos', { replace: true, state: {} });
-    } else if (location.state?.abrirPedidoId && !carregando) {
+    } else if (location.state?.abrirPedidoId) {
       const idAlvo = location.state.abrirPedidoId;
-      const encontrado = pedidosRef.current.find((p) => p.id === idAlvo);
-      setDetalheRecemCriado(false);
-      if (encontrado) {
-        setPedidoDetalhe(encontrado);
-      } else {
-        api.get(`/pedidos/${idAlvo}`).then((r) => setPedidoDetalhe(r.data)).catch(() => {});
-      }
       navigate('/pedidos', { replace: true, state: {} });
+      abrirDetalheExistente(idAlvo);
     }
-  }, [location.state, navigate, carregando]);
+  }, [location.state, navigate, carregarDadosFormulario, abrirDetalheExistente]);
 
   const atualizarContadoresServidor = useCallback(() => {
     api
       .get('/pedidos/paginado', {
         params: {
-          limit: 1,
+          limit: 0,
           offset: 0,
           ...(termoUrl ? { q: termoUrl } : {}),
         },
@@ -296,8 +512,8 @@ export function usePedidosOperacao() {
       }
     }
 
-    if (pedidoDetalhe?.id === atualizado.id) setPedidoDetalhe(atualizado);
-    if (pedidoPagamento?.id === atualizado.id) setPedidoPagamento(atualizado);
+    if (detalheAberto && pedidoDetalhe?.id === atualizado.id) setPedidoDetalhe(atualizado);
+    if (pagamentoAberto && pedidoPagamento?.id === atualizado.id) setPedidoPagamento(atualizado);
     atualizarContadoresServidor();
   };
 
@@ -338,8 +554,7 @@ export function usePedidosOperacao() {
       if (visao === 'lista') {
         setTotalLista((t) => Math.max(0, t - 1));
       }
-      setPedidoDetalhe(null);
-      setDetalheRecemCriado(false);
+      fecharDetalhe();
       notificar(`Pedido ${pedido.numero_pedido} excluído.`);
       atualizarContadoresServidor();
     } catch (err) {
@@ -348,7 +563,7 @@ export function usePedidosOperacao() {
   };
 
   const carregarMais = async () => {
-    if (visao !== 'lista' || carregando || carregandoMais || !temMais) return;
+    if (visao !== 'lista' || carregamentoInicial || atualizando || carregandoMais || !temMais) return;
     const idReq = requisicaoAtualRef.current;
     setCarregandoMais(true);
     try {
@@ -377,9 +592,17 @@ export function usePedidosOperacao() {
     }
   };
 
-  const abrirDetalheExistente = (p) => {
-    setDetalheRecemCriado(false);
-    setPedidoDetalhe(p);
+  const onSalvoForm = (pedidoSalvo) => {
+    const criadoAgora = !pedidoEdicao;
+    sincronizarPedido(pedidoSalvo);
+    notificar(`Pedido ${pedidoSalvo.numero_pedido} salvo!`);
+    if (criadoAgora && pedidoSalvo.status_geral === 'rascunho') {
+      setDetalheRecemCriado(true);
+      setPedidoDetalhe(pedidoSalvo);
+      setCarregandoDetalhe(false);
+      setErroDetalhe('');
+      setDetalheAberto(true);
+    }
   };
 
   return {
@@ -395,32 +618,45 @@ export function usePedidosOperacao() {
     temMais,
     contadoresGeral,
     clientes,
-    setClientes,
+    registrarClienteCriado,
     catalogos,
     parametros,
-    carregando,
+    carregamentoInicial,
+    atualizando,
     carregandoMais,
     erro,
     formAberto,
-    setFormAberto,
     pedidoEdicao,
-    setPedidoEdicao,
     itemCalculadoraPendente,
-    setItemCalculadoraPendente,
+    carregandoForm,
+    erroForm,
+    abrirNovoOrcamento,
+    abrirEdicaoRascunho,
+    tentarNovamenteForm,
+    fecharForm,
+    onSalvoForm,
+    detalheAberto,
     pedidoDetalhe,
-    setPedidoDetalhe,
+    carregandoDetalhe,
+    erroDetalhe,
     detalheRecemCriado,
-    setDetalheRecemCriado,
+    abrirDetalheExistente,
+    tentarNovamenteDetalhe,
+    fecharDetalhe,
     pedidoBaixa,
     setPedidoBaixa,
+    pagamentoAberto,
     pedidoPagamento,
-    setPedidoPagamento,
+    carregandoPagamento,
+    erroPagamento,
+    abrirPagamento,
+    tentarNovamentePagamento,
+    fecharPagamento,
     notificar,
     sincronizarPedido,
     mudarStatus,
     baixarPdf,
     excluirPedido,
     carregarMais,
-    abrirDetalheExistente,
   };
 }

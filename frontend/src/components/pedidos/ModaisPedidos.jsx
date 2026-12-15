@@ -16,8 +16,15 @@ import ModalPagamento from './ModalPagamento';
  *   onClienteCriado: (c: object) => void,
  *   catalogos: object,
  *   parametros?: object | null,
+ *   carregandoForm?: boolean,
+ *   erroForm?: string,
+ *   onTentarNovamenteForm?: () => void,
  *   onSalvoForm: (p: object) => void,
+ *   detalheAberto: boolean,
  *   pedidoDetalhe: object | null,
+ *   carregandoDetalhe?: boolean,
+ *   erroDetalhe?: string,
+ *   onTentarNovamenteDetalhe?: () => void,
  *   detalheRecemCriado: boolean,
  *   onFecharDetalhe: () => void,
  *   onEditarRascunho: (p: object) => void,
@@ -29,7 +36,11 @@ import ModalPagamento from './ModalPagamento';
  *   pedidoBaixa: object | null,
  *   onFecharBaixa: () => void,
  *   onConfirmadoBaixa: (resp: object) => void,
+ *   pagamentoAberto: boolean,
  *   pedidoPagamento: object | null,
+ *   carregandoPagamento?: boolean,
+ *   erroPagamento?: string,
+ *   onTentarNovamentePagamento?: () => void,
  *   onFecharPagamento: () => void,
  *   onAtualizadoPagamento: (p: object) => void
  * }} props Estado e callbacks dos modais.
@@ -44,8 +55,15 @@ const ModaisPedidos = ({
   onClienteCriado,
   catalogos,
   parametros = null,
+  carregandoForm = false,
+  erroForm = '',
+  onTentarNovamenteForm,
   onSalvoForm,
+  detalheAberto,
   pedidoDetalhe,
+  carregandoDetalhe = false,
+  erroDetalhe = '',
+  onTentarNovamenteDetalhe,
   detalheRecemCriado,
   onFecharDetalhe,
   onEditarRascunho,
@@ -57,7 +75,11 @@ const ModaisPedidos = ({
   pedidoBaixa,
   onFecharBaixa,
   onConfirmadoBaixa,
+  pagamentoAberto,
   pedidoPagamento,
+  carregandoPagamento = false,
+  erroPagamento = '',
+  onTentarNovamentePagamento,
   onFecharPagamento,
   onAtualizadoPagamento,
 }) => (
@@ -71,13 +93,19 @@ const ModaisPedidos = ({
       onClienteCriado={onClienteCriado}
       catalogos={catalogos}
       parametros={parametros}
+      carregandoDados={carregandoForm}
+      erroDados={erroForm}
+      onTentarNovamenteDados={onTentarNovamenteForm}
       onSalvo={onSalvoForm}
     />
     <PedidoDetalhe
-      open={Boolean(pedidoDetalhe)}
+      open={Boolean(detalheAberto)}
       recemCriado={detalheRecemCriado}
       onClose={onFecharDetalhe}
       pedido={pedidoDetalhe}
+      carregando={carregandoDetalhe}
+      erro={erroDetalhe}
+      onTentarNovamente={onTentarNovamenteDetalhe}
       onEditarRascunho={onEditarRascunho}
       onAbrirBaixa={onAbrirBaixa}
       onAbrirPagamento={onAbrirPagamento}
@@ -92,9 +120,12 @@ const ModaisPedidos = ({
       onConfirmado={onConfirmadoBaixa}
     />
     <ModalPagamento
-      open={Boolean(pedidoPagamento)}
+      open={Boolean(pagamentoAberto)}
       onClose={onFecharPagamento}
       pedido={pedidoPagamento}
+      carregando={carregandoPagamento}
+      erroCarregamento={erroPagamento}
+      onTentarNovamente={onTentarNovamentePagamento}
       onAtualizado={onAtualizadoPagamento}
     />
   </>

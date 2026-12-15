@@ -360,6 +360,35 @@ class RespostaPedidoResumo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class RespostaClienteResumo(BaseModel):
+    """
+    Resumo enxuto de cliente exibido nas listagens e cards do Kanban sem dados de endereço/cadastro completos.
+    """
+
+    id: int
+    nome: str
+    sobrenome: str
+    telefone: str
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RespostaPedidoListagem(RespostaPedidoResumo):
+    """
+    DTO leve de pedido utilizado em GET /pedidos/paginado (Kanban e Lista) sem coleções pesadas.
+    """
+
+    atualizado_em: datetime
+    cliente: RespostaClienteResumo | None = None
+
+    @computed_field
+    @property
+    def requer_estorno(self) -> bool:
+        """
+        Indica pedido cancelado com saldo pago pendente de estorno sem consultar relacionamentos.
+        """
+        return self.status_geral == StatusGeral.cancelado and Decimal(str(self.valor_pago)) > Decimal("0.00")
+
+
 class RespostaParametrosPedido(BaseModel):
     """
     Parâmetros padrão operacionais retornados para inicialização de novos orçamentos.
@@ -385,10 +414,10 @@ class ContadoresStatusGeral(BaseModel):
 
 class RespostaPedidosPaginados(BaseModel):
     """
-    Resposta paginada de pedidos com totais e contadores por status_geral.
+    Resposta paginada leve de pedidos com totais e contadores por status_geral.
     """
 
-    itens: list[RespostaPedido]
+    itens: list[RespostaPedidoListagem]
     total: int
     limit: int
     offset: int
