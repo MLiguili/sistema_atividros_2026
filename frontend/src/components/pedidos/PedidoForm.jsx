@@ -6,7 +6,17 @@ import Button from '../ui/Button';
 import Field from '../ui/Field';
 import Callout from '../ui/Callout';
 import ModalAdicionarItemPedido from './ModalAdicionarItemPedido';
-import { calcularTotaisPreviewPedido, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
+import {
+  calcularTotaisPreviewPedido,
+  formatarData,
+  formatarMoeda,
+  formatarNomeCliente,
+} from '../../utils/formatadores';
+import {
+  VALIDADE_PADRAO_DIAS_UTEIS,
+  adicionarDiasUteis,
+  obterDataHojeIsoLocal,
+} from '../../utils/datas';
 
 /**
  * Formulário modal para criação de novo orçamento/pedido ou edição de rascunho existente.
@@ -20,6 +30,7 @@ import { calcularTotaisPreviewPedido, formatarMoeda, formatarNomeCliente } from 
  *   clientes: Array<object>,
  *   onClienteCriado: (cliente: object) => void,
  *   catalogos: object,
+ *   parametros?: object | null,
  *   onSalvo: (pedido: object) => void
  * }} props Propriedades do formulário.
  * @returns {JSX.Element | null} Formulário de pedido.
@@ -32,11 +43,15 @@ const PedidoForm = ({
   clientes,
   onClienteCriado,
   catalogos,
+  parametros = null,
   onSalvo,
 }) => {
   const [clienteId, setClienteId] = useState('');
+  const [modoPrazo, setModoPrazo] = useState('data');
   const [prazoEntrega, setPrazoEntrega] = useState('');
+  const [prazoDiasUteis, setPrazoDiasUteis] = useState('');
   const [validadeOrcamento, setValidadeOrcamento] = useState('');
+  const [validadeEditadaManual, setValidadeEditadaManual] = useState(false);
   const [enderecoEntrega, setEnderecoEntrega] = useState('');
   const [frete, setFrete] = useState('0');
   const [descontoValor, setDescontoValor] = useState('0');
@@ -51,9 +66,17 @@ const PedidoForm = ({
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
+  const validadeDiasPadrao = parametros?.validade_orcamento_dias_uteis ?? VALIDADE_PADRAO_DIAS_UTEIS;
+  const dataHojeBase = parametros?.data_hoje_loja || obterDataHojeIsoLocal();
+  const validadePadraoSugerida =
+    parametros?.validade_padrao_sugerida || adicionarDiasUteis(dataHojeBase, validadeDiasPadrao);
+
   useEffect(() => {
     if (!open) return;
     setErro('');
+    setValidadeEditadaManual(false);
+    setModoPrazo('data');
+    setPrazoDiasUteis('');
     if (pedidoEdicao) {
       setClienteId(String(pedidoEdicao.cliente_id || ''));
       setPrazoEntrega(pedidoEdicao.prazo_entrega || '');
@@ -85,7 +108,7 @@ const PedidoForm = ({
     } else {
       setClienteId('');
       setPrazoEntrega('');
-      setValidadeOrcamento('');
+      setValidadeOrcamento(validadePadraoSugerida);
       setEnderecoEntrega('');
       setFrete('0');
       setDescontoValor('0');
@@ -93,7 +116,15 @@ const PedidoForm = ({
       setObservacoes('');
       setItens(itemInicialCalculadora ? [itemInicialCalculadora] : []);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, pedidoEdicao, itemInicialCalculadora]);
+
+  useEffect(() => {
+    if (!open || pedidoEdicao || validadeEditadaManual || !parametros?.validade_padrao_sugerida) {
+      return;
+    }
+    setValidadeOrcamento(parametros.validade_padrao_sugerida);
+  }, [open, pedidoEdicao, validadeEditadaManual, parametros]);
 
   useEffect(() => {
     if (!open || pedidoEdicao) return;
@@ -144,12 +175,29 @@ const PedidoForm = ({
       setErro('Adicione ao menos um item ao pedido.');
       return;
     }
+
+    let prazoEntregaPayload = null;
+    let prazoDiasPayload = null;
+    if (modoPrazo === 'dias_uteis') {
+      if (prazoDiasUteis !== '') {
+        const diasInt = Number(prazoDiasUteis);
+        if (!Number.isInteger(diasInt) || diasInt < 1 || diasInt > 365) {
+          setErro('Informe uma quantidade inteira de dias úteis entre 1 e 365.');
+          return;
+        }
+        prazoDiasPayload = diasInt;
+      }
+    } else {
+      prazoEntregaPayload = prazoEntrega || null;
+    }
+
     setSalvando(true);
     try {
       const payload = {
         cliente_id: parseInt(clienteId, 10),
         data_validade_orcamento: validadeOrcamento || null,
-        prazo_entrega: prazoEntrega || null,
+        prazo_entrega: prazoEntregaPayload,
+        prazo_entrega_dias_uteis: prazoDiasPayload,
         endereco_entrega: enderecoEntrega.trim() || null,
         frete: Number(frete || 0),
         desconto_valor: Number(descontoValor || 0),
@@ -229,25 +277,80 @@ const PedidoForm = ({
           </div>
 
           <div className="at-grid-3">
-            <Field id="ped-validade" label="Validade do Orçamento">
+            <Field
+              id="ped-validade"
+              label="Validade do Orçamento"
+              hint={`Padrão da loja: ${validadeDiasPadrao} dias úteis (seg–sex)`}
+            >
               <input
                 id="ped-validade"
                 type="date"
                 className="at-input"
                 value={validadeOrcamento}
-                onChange={(e) => setValidadeOrcamento(e.target.value)}
+                onChange={(e) => {
+                  setValidadeEditadaManual(true);
+                  setValidadeOrcamento(e.target.value);
+                }}
               />
             </Field>
-            <Field id="ped-prazo" label="Prazo de Entrega">
-              <input
-                id="ped-prazo"
-                type="date"
-                className="at-input"
-                value={prazoEntrega}
-                onChange={(e) => setPrazoEntrega(e.target.value)}
-              />
+            <Field
+              id={modoPrazo === 'data' ? 'ped-prazo' : 'ped-prazo-dias'}
+              label="Prazo de Entrega"
+              optional
+              hint={
+                modoPrazo === 'dias_uteis' && prazoDiasUteis
+                  ? (() => {
+                      const diasNum = Number(prazoDiasUteis);
+                      if (!Number.isInteger(diasNum) || diasNum < 1 || diasNum > 365) {
+                        return 'Informe um número inteiro entre 1 e 365 dias úteis.';
+                      }
+                      const prevista = adicionarDiasUteis(dataHojeBase, diasNum);
+                      return prevista ? `Previsão: ${formatarData(prevista)} (seg–sex)` : '';
+                    })()
+                  : ''
+              }
+            >
+              <div className="at-segmented at-segmented--compact" role="group" aria-label="Formato de preenchimento">
+                <button
+                  type="button"
+                  className="at-segmented__btn"
+                  aria-pressed={modoPrazo === 'data'}
+                  onClick={() => setModoPrazo('data')}
+                >
+                  Por data
+                </button>
+                <button
+                  type="button"
+                  className="at-segmented__btn"
+                  aria-pressed={modoPrazo === 'dias_uteis'}
+                  onClick={() => setModoPrazo('dias_uteis')}
+                >
+                  Dias úteis
+                </button>
+              </div>
+              {modoPrazo === 'data' ? (
+                <input
+                  id="ped-prazo"
+                  type="date"
+                  className="at-input"
+                  value={prazoEntrega}
+                  onChange={(e) => setPrazoEntrega(e.target.value)}
+                />
+              ) : (
+                <input
+                  id="ped-prazo-dias"
+                  type="number"
+                  min="1"
+                  max="365"
+                  step="1"
+                  className="at-input at-num"
+                  placeholder="Ex.: 7"
+                  value={prazoDiasUteis}
+                  onChange={(e) => setPrazoDiasUteis(e.target.value)}
+                />
+              )}
             </Field>
-            <Field id="ped-endereco" label="Endereço de Entrega">
+            <Field id="ped-endereco" label="Endereço de Entrega" optional>
               <input
                 id="ped-endereco"
                 className="at-input"
@@ -260,7 +363,10 @@ const PedidoForm = ({
 
           <div className="at-card">
             <div className="at-card__header">
-              <h3>Itens do Pedido ({itens.length})</h3>
+              <h3>
+                Itens do Pedido ({itens.length}) <span aria-hidden="true">*</span>{' '}
+                <span className="at-field__optional">(mínimo 1 item)</span>
+              </h3>
               <Button type="button" variant="secondary" size="sm" onClick={() => setModalItemAberto(true)}>
                 <Plus size={15} aria-hidden="true" /> Adicionar Item
               </Button>
@@ -323,7 +429,7 @@ const PedidoForm = ({
           </div>
 
           <div className="at-grid-3">
-            <Field id="ped-frete" label="Frete (R$)">
+            <Field id="ped-frete" label="Frete (R$)" optional>
               <input
                 id="ped-frete"
                 type="number"
@@ -334,7 +440,7 @@ const PedidoForm = ({
                 onChange={(e) => setFrete(e.target.value)}
               />
             </Field>
-            <Field id="ped-desc-tipo" label="Tipo de Desconto">
+            <Field id="ped-desc-tipo" label="Tipo de Desconto" optional>
               <select
                 id="ped-desc-tipo"
                 className="at-select"
@@ -345,7 +451,7 @@ const PedidoForm = ({
                 <option value="percentual">Percentual (%)</option>
               </select>
             </Field>
-            <Field id="ped-desc-val" label={descontoTipo === 'percentual' ? 'Desconto (%)' : 'Desconto (R$)'}>
+            <Field id="ped-desc-val" label={descontoTipo === 'percentual' ? 'Desconto (%)' : 'Desconto (R$)'} optional>
               <input
                 id="ped-desc-val"
                 type="number"
@@ -358,7 +464,7 @@ const PedidoForm = ({
             </Field>
           </div>
 
-          <Field id="ped-obs" label="Observações">
+          <Field id="ped-obs" label="Observações" optional>
             <textarea
               id="ped-obs"
               className="at-textarea"

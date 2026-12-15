@@ -38,6 +38,7 @@ services:
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-admin123}
       SEED_DEMO: ${SEED_DEMO:-false}
       UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      VALIDADE_ORCAMENTO_DIAS_UTEIS: ${VALIDADE_ORCAMENTO_DIAS_UTEIS:-5}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
       interval: 10s

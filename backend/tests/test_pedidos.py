@@ -1,12 +1,16 @@
+from datetime import date
 from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.cliente import Cliente
 from app.models.estoque import Fundo, Moldura, Vidro
+from app.models.pedido import Pedido, StatusGeral
 from app.models.tabela_preco import TabelaPrecoFundo, TabelaPrecoVidro
+from app.services.datas import adicionar_dias_uteis, obter_data_atual_loja
 
 
 @pytest.mark.asyncio
@@ -158,3 +162,194 @@ async def test_buscar_pedidos_por_numero_nome_sobrenome_e_nome_completo(
     resp_sobrenome = await client.get("/pedidos/", headers=cabecalho_autorizacao, params={"q": "Alencar"})
     assert resp_sobrenome.status_code == 200
     assert [p["id"] for p in resp_sobrenome.json()] == [p2["id"]]
+
+
+def _payload_servico_simples(cliente_id: int, descricao: str = "Serviço padrão") -> dict:
+    """
+    Monta um payload mínimo de pedido com serviço livre para testes de parâmetros e paginação.
+    """
+    return {
+        "cliente_id": cliente_id,
+        "itens": [
+            {
+                "tipo_item": "servico_livre",
+                "descricao": descricao,
+                "quantidade": 1,
+                "preco_unitario": "50.00",
+            }
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_parametros_validade_padrao_e_prazo_dias_uteis(
+    client: AsyncClient,
+    cabecalho_autorizacao: dict,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    Valida GET /pedidos/parametros, default de 5 dias úteis e cálculo de prazo em dias úteis (#26).
+    """
+    resp_sem_auth = await client.get("/pedidos/parametros")
+    assert resp_sem_auth.status_code == 401
+
+    hoje_loja = obter_data_atual_loja()
+    resp_params = await client.get("/pedidos/parametros", headers=cabecalho_autorizacao)
+    assert resp_params.status_code == 200
+    dados_params = resp_params.json()
+    assert dados_params["validade_orcamento_dias_uteis"] == 5
+    assert dados_params["data_hoje_loja"] == hoje_loja.isoformat()
+    assert dados_params["validade_padrao_sugerida"] == adicionar_dias_uteis(hoje_loja, 5).isoformat()
+
+    monkeypatch.setattr(settings, "validade_orcamento_dias_uteis", 10)
+    resp_params_10 = await client.get("/pedidos/parametros", headers=cabecalho_autorizacao)
+    assert resp_params_10.status_code == 200
+    assert resp_params_10.json()["validade_padrao_sugerida"] == adicionar_dias_uteis(hoje_loja, 10).isoformat()
+
+    cliente = Cliente(nome="Lucas", sobrenome="Prazo", telefone="11944440001")
+    db_session.add(cliente)
+    await db_session.commit()
+    await db_session.refresh(cliente)
+
+    resp_default = await client.post(
+        "/pedidos/",
+        headers=cabecalho_autorizacao,
+        json={**_payload_servico_simples(cliente.id), "prazo_entrega_dias_uteis": 3},
+    )
+    assert resp_default.status_code == 201
+    pedido_criado = resp_default.json()
+    assert pedido_criado["data_validade_orcamento"] == adicionar_dias_uteis(hoje_loja, 10).isoformat()
+    assert pedido_criado["prazo_entrega"] == adicionar_dias_uteis(hoje_loja, 3).isoformat()
+
+    resp_conflito = await client.post(
+        "/pedidos/",
+        headers=cabecalho_autorizacao,
+        json={
+            **_payload_servico_simples(cliente.id),
+            "prazo_entrega": date(2026, 12, 30).isoformat(),
+            "prazo_entrega_dias_uteis": 2,
+        },
+    )
+    assert resp_conflito.status_code == 422
+
+    resp_edit = await client.put(
+        f"/pedidos/{pedido_criado['id']}",
+        headers=cabecalho_autorizacao,
+        json={**_payload_servico_simples(cliente.id, "Serviço atualizado"), "prazo_entrega_dias_uteis": 6},
+    )
+    assert resp_edit.status_code == 200
+    assert resp_edit.json()["data_validade_orcamento"] == pedido_criado["data_validade_orcamento"]
+    assert resp_edit.json()["prazo_entrega"] == adicionar_dias_uteis(hoje_loja, 6).isoformat()
+
+
+@pytest.mark.asyncio
+async def test_listar_pedidos_paginado_e_contadores(
+    client: AsyncClient,
+    cabecalho_autorizacao: dict,
+    db_session: AsyncSession,
+):
+    """
+    Valida paginação determinística, filtros e contadores de GET /pedidos/paginado (#29).
+    """
+    resp_sem_auth = await client.get("/pedidos/paginado")
+    assert resp_sem_auth.status_code == 401
+
+    base_resp = await client.get(
+        "/pedidos/paginado",
+        headers=cabecalho_autorizacao,
+        params={"limit": 1, "offset": 0},
+    )
+    assert base_resp.status_code == 200
+    total_inicial = base_resp.json()["total"]
+
+    c1 = Cliente(nome="HelenaOnda3", sobrenome="PaginacaoLote", telefone="11944441111")
+    c2 = Cliente(nome="BrunoOnda3", sobrenome="PaginacaoLote", telefone="11944442222")
+    db_session.add_all([c1, c2])
+    await db_session.commit()
+    await db_session.refresh(c1)
+    await db_session.refresh(c2)
+
+    pedidos_criados = []
+    for idx in range(4):
+        cliente_alvo = c1 if idx < 3 else c2
+        resp = await client.post(
+            "/pedidos/",
+            headers=cabecalho_autorizacao,
+            json=_payload_servico_simples(cliente_alvo.id, f"Item {idx}"),
+        )
+        assert resp.status_code == 201
+        pedidos_criados.append(resp.json())
+
+    # Promove um pedido de Helena e o pedido de Bruno para confirmado
+    for ped_id in (pedidos_criados[1]["id"], pedidos_criados[3]["id"]):
+        obj = await db_session.get(Pedido, ped_id)
+        obj.status_geral = StatusGeral.confirmado
+    await db_session.commit()
+
+    geral_pag = await client.get(
+        "/pedidos/paginado",
+        headers=cabecalho_autorizacao,
+        params={"limit": 2, "offset": 0},
+    )
+    assert geral_pag.status_code == 200
+    dg = geral_pag.json()
+    assert len(dg["itens"]) == 2
+    assert dg["total"] == total_inicial + 4
+    assert dg["tem_mais"] is True
+
+    pag1 = await client.get(
+        "/pedidos/paginado",
+        headers=cabecalho_autorizacao,
+        params={"q": "PaginacaoLote", "limit": 2, "offset": 0},
+    )
+    assert pag1.status_code == 200
+    d1 = pag1.json()
+    assert len(d1["itens"]) == 2
+    assert d1["total"] == 4
+    assert d1["limit"] == 2
+    assert d1["offset"] == 0
+    assert d1["tem_mais"] is True
+    assert d1["contadores_geral"] == {
+        "todos": 4,
+        "rascunho": 2,
+        "confirmado": 2,
+        "entregue": 0,
+        "cancelado": 0,
+        "arquivado": 0,
+    }
+
+    pag2 = await client.get(
+        "/pedidos/paginado",
+        headers=cabecalho_autorizacao,
+        params={"q": "PaginacaoLote", "limit": 2, "offset": 2},
+    )
+    assert pag2.status_code == 200
+    d2 = pag2.json()
+    assert len(d2["itens"]) == 2
+    assert d2["tem_mais"] is False
+    ids_retornados = [p["id"] for p in d1["itens"] + d2["itens"]]
+    assert ids_retornados == sorted([p["id"] for p in pedidos_criados], reverse=True)
+
+    filtrado = await client.get(
+        "/pedidos/paginado",
+        headers=cabecalho_autorizacao,
+        params={"q": "HelenaOnda3", "status_geral": "rascunho", "limit": 10, "offset": 0},
+    )
+    assert filtrado.status_code == 200
+    df = filtrado.json()
+    assert df["total"] == 2
+    assert [p["id"] for p in df["itens"]] == [pedidos_criados[2]["id"], pedidos_criados[0]["id"]]
+    assert df["contadores_geral"] == {
+        "todos": 3,
+        "rascunho": 2,
+        "confirmado": 1,
+        "entregue": 0,
+        "cancelado": 0,
+        "arquivado": 0,
+    }
+
+    legado = await client.get("/pedidos/", headers=cabecalho_autorizacao)
+    assert legado.status_code == 200
+    assert isinstance(legado.json(), list)
+    assert len(legado.json()) == total_inicial + 4

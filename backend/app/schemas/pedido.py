@@ -126,12 +126,22 @@ class CriarPedido(BaseModel):
     cliente_id: int
     data_validade_orcamento: date | None = None
     prazo_entrega: date | None = None
+    prazo_entrega_dias_uteis: int | None = Field(default=None, ge=1, le=365)
     endereco_entrega: str | None = Field(default=None, max_length=255)
     frete: Decimal = Field(default=Decimal("0.00"), ge=0)
     desconto_valor: Decimal = Field(default=Decimal("0.00"), ge=0)
     desconto_tipo: TipoDesconto = TipoDesconto.valor
     observacoes: str | None = None
     itens: list[CriarItemPedido] = Field(..., min_length=1)
+
+    @model_validator(mode="after")
+    def validar_prazos_exclusivos(self) -> "CriarPedido":
+        """
+        Impede envio simultâneo de data fixa e prazo relativo em dias úteis.
+        """
+        if self.prazo_entrega is not None and self.prazo_entrega_dias_uteis is not None:
+            raise ValueError("Informe apenas 'prazo_entrega' ou 'prazo_entrega_dias_uteis', não ambos.")
+        return self
 
     @model_validator(mode="after")
     def validar_desconto(self) -> "CriarPedido":
@@ -348,3 +358,39 @@ class RespostaPedidoResumo(BaseModel):
     saldo_devedor: Decimal
     criado_em: datetime
     model_config = ConfigDict(from_attributes=True)
+
+
+class RespostaParametrosPedido(BaseModel):
+    """
+    Parâmetros padrão operacionais retornados para inicialização de novos orçamentos.
+    """
+
+    validade_orcamento_dias_uteis: int
+    data_hoje_loja: date
+    validade_padrao_sugerida: date
+
+
+class ContadoresStatusGeral(BaseModel):
+    """
+    Contadores de pedidos agrupados por status_geral considerando os filtros não-status ativos.
+    """
+
+    todos: int = 0
+    rascunho: int = 0
+    confirmado: int = 0
+    entregue: int = 0
+    cancelado: int = 0
+    arquivado: int = 0
+
+
+class RespostaPedidosPaginados(BaseModel):
+    """
+    Resposta paginada de pedidos com totais e contadores por status_geral.
+    """
+
+    itens: list[RespostaPedido]
+    total: int
+    limit: int
+    offset: int
+    tem_mais: bool
+    contadores_geral: ContadoresStatusGeral

@@ -3,22 +3,27 @@ from fastapi.responses import Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db.session import obter_db
 from app.models.cliente import Cliente
 from app.models.pedido import Pedido, PedidoEvento, StatusGeral, StatusProducao
 from app.schemas.pedido import (
     AtualizarStatusPedido,
     ConfirmarBaixaEstoque,
+    ContadoresStatusGeral,
     CriarPagamentoPedido,
     CriarPedido,
     EstornarPagamentoPedido,
     RespostaBaixaEstoque,
     RespostaEventoPedido,
     RespostaPagamentoPedido,
+    RespostaParametrosPedido,
     RespostaPedido,
+    RespostaPedidosPaginados,
     RespostaPrevisaoBaixa,
 )
 from app.services.autenticacao import obter_usuario_atual
+from app.services.datas import adicionar_dias_uteis, obter_data_atual_loja
 from app.services.gerador_pdf import gerar_binary_pdf
 from app.services.pedido import (
     atualizar_pedido_rascunho,
@@ -47,20 +52,16 @@ async def criar_pedido(
     return await criar_novo_pedido(obj_in, db)
 
 
-@router.get("/", response_model=list[RespostaPedido])
-async def listar_pedidos(
-    cliente_id: int | None = Query(default=None),
-    status_geral: StatusGeral | None = Query(default=None),
-    status_producao: StatusProducao | None = Query(default=None),
-    q: str | None = Query(default=None, description="Busca por número do pedido ou nome do cliente"),
-    db: AsyncSession = Depends(obter_db),
-    _=Depends(obter_usuario_atual),
+def _aplicar_filtros_pedidos(
+    stmt,
+    cliente_id: int | None = None,
+    status_geral: StatusGeral | None = None,
+    status_producao: StatusProducao | None = None,
+    q: str | None = None,
 ):
     """
-    Lista pedidos com filtros server-side por cliente, status e busca textual.
+    Aplica filtros comuns de cliente, status e busca textual em consultas de pedidos.
     """
-    stmt = select(Pedido).options(*opcoes_carregamento_pedido())
-
     if cliente_id is not None:
         stmt = stmt.where(Pedido.cliente_id == cliente_id)
     if status_geral is not None:
@@ -77,8 +78,98 @@ async def listar_pedidos(
                 func.lower(Cliente.nome + " " + Cliente.sobrenome).like(termo),
             )
         )
+    return stmt
 
-    stmt = stmt.order_by(Pedido.criado_em.desc())
+
+@router.get("/parametros", response_model=RespostaParametrosPedido)
+async def obter_parametros_pedido(
+    _=Depends(obter_usuario_atual),
+):
+    """
+    Retorna os parâmetros operacionais padrão de validade e data atual da loja.
+    """
+    hoje_loja = obter_data_atual_loja()
+    validade_dias_uteis = settings.validade_orcamento_dias_uteis
+    return RespostaParametrosPedido(
+        validade_orcamento_dias_uteis=validade_dias_uteis,
+        data_hoje_loja=hoje_loja,
+        validade_padrao_sugerida=adicionar_dias_uteis(hoje_loja, validade_dias_uteis),
+    )
+
+
+@router.get("/paginado", response_model=RespostaPedidosPaginados)
+async def listar_pedidos_paginado(
+    cliente_id: int | None = Query(default=None),
+    status_geral: StatusGeral | None = Query(default=None),
+    status_producao: StatusProducao | None = Query(default=None),
+    q: str | None = Query(default=None, description="Busca por número do pedido ou nome do cliente"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_atual),
+):
+    """
+    Lista pedidos de forma paginada com ordenação determinística e contadores por status_geral.
+    """
+    stmt_contadores = _aplicar_filtros_pedidos(
+        select(Pedido.status_geral, func.count(Pedido.id)).group_by(Pedido.status_geral),
+        cliente_id=cliente_id,
+        status_geral=None,
+        status_producao=status_producao,
+        q=q,
+    )
+    linhas_contadores = (await db.execute(stmt_contadores)).all()
+
+    mapa_contadores: dict[str, int] = {status_item.value: 0 for status_item in StatusGeral}
+    for status_item, quantidade in linhas_contadores:
+        chave = status_item.value if isinstance(status_item, StatusGeral) else str(status_item)
+        if chave in mapa_contadores:
+            mapa_contadores[chave] = int(quantidade)
+
+    total_todos = sum(mapa_contadores.values())
+    contadores = ContadoresStatusGeral(todos=total_todos, **mapa_contadores)
+    total_filtrado = total_todos if status_geral is None else mapa_contadores[status_geral.value]
+
+    stmt_itens = _aplicar_filtros_pedidos(
+        select(Pedido).options(*opcoes_carregamento_pedido()),
+        cliente_id=cliente_id,
+        status_geral=status_geral,
+        status_producao=status_producao,
+        q=q,
+    )
+    stmt_itens = stmt_itens.order_by(Pedido.criado_em.desc(), Pedido.id.desc()).limit(limit).offset(offset)
+    itens = (await db.execute(stmt_itens)).scalars().unique().all()
+
+    return RespostaPedidosPaginados(
+        itens=itens,
+        total=total_filtrado,
+        limit=limit,
+        offset=offset,
+        tem_mais=(offset + len(itens)) < total_filtrado,
+        contadores_geral=contadores,
+    )
+
+
+@router.get("/", response_model=list[RespostaPedido])
+async def listar_pedidos(
+    cliente_id: int | None = Query(default=None),
+    status_geral: StatusGeral | None = Query(default=None),
+    status_producao: StatusProducao | None = Query(default=None),
+    q: str | None = Query(default=None, description="Busca por número do pedido ou nome do cliente"),
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_atual),
+):
+    """
+    Lista pedidos com filtros server-side por cliente, status e busca textual.
+    """
+    stmt = _aplicar_filtros_pedidos(
+        select(Pedido).options(*opcoes_carregamento_pedido()),
+        cliente_id=cliente_id,
+        status_geral=status_geral,
+        status_producao=status_producao,
+        q=q,
+    )
+    stmt = stmt.order_by(Pedido.criado_em.desc(), Pedido.id.desc())
     resultado = await db.execute(stmt)
     return resultado.scalars().unique().all()
 

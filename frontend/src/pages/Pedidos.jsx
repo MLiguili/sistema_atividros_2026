@@ -1,8 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import { Columns3, List, Plus } from 'lucide-react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import api from '../api/config';
-import { useToast } from '../context/ContextoToast';
 import Button from '../components/ui/Button';
 import Callout from '../components/ui/Callout';
 import BarraBuscaPedidos from '../components/pedidos/BarraBuscaPedidos';
@@ -10,143 +7,57 @@ import FaixaRascunhosKanban from '../components/pedidos/FaixaRascunhosKanban';
 import KanbanBoard from '../components/pedidos/KanbanBoard';
 import PedidoLista from '../components/pedidos/PedidoLista';
 import ModaisPedidos from '../components/pedidos/ModaisPedidos';
+import { usePedidosOperacao } from '../hooks/usePedidosOperacao';
 
 /**
- * Orquestrador da página de Pedidos e Orçamentos (Kanban de 6 colunas, Lista, busca ?q= e modais).
+ * Orquestrador da página de Pedidos e Orçamentos (Kanban de 6 etapas, Lista paginada, busca ?q= e modais).
  *
  * @returns {JSX.Element} Página de Pedidos.
  */
 const Pedidos = () => {
-  const { notificar } = useToast();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const {
+    termoBusca,
+    setTermoBusca,
+    limparBusca,
+    visao,
+    setVisao,
+    filtroGeral,
+    setFiltroGeral,
+    pedidos,
+    totalLista,
+    temMais,
+    contadoresGeral,
+    clientes,
+    setClientes,
+    catalogos,
+    parametros,
+    carregando,
+    carregandoMais,
+    erro,
+    formAberto,
+    setFormAberto,
+    pedidoEdicao,
+    setPedidoEdicao,
+    itemCalculadoraPendente,
+    setItemCalculadoraPendente,
+    pedidoDetalhe,
+    setPedidoDetalhe,
+    detalheRecemCriado,
+    setDetalheRecemCriado,
+    pedidoBaixa,
+    setPedidoBaixa,
+    pedidoPagamento,
+    setPedidoPagamento,
+    notificar,
+    sincronizarPedido,
+    mudarStatus,
+    baixarPdf,
+    excluirPedido,
+    carregarMais,
+    abrirDetalheExistente,
+  } = usePedidosOperacao();
 
-  const termoUrl = searchParams.get('q') || '';
-  const [termoBusca, setTermoBusca] = useState(termoUrl);
-  const [visao, setVisao] = useState('kanban');
-  const [filtroGeral, setFiltroGeral] = useState('');
-  const [pedidos, setPedidos] = useState([]);
-  const [clientes, setClientes] = useState([]);
-  const [catalogos, setCatalogos] = useState({ molduras: [], vidros: [], fundos: [], tabelaVidro: [], tabelaFundo: [], tabelaPaspatour: [] });
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState('');
-
-  const [formAberto, setFormAberto] = useState(false);
-  const [pedidoEdicao, setPedidoEdicao] = useState(null);
-  const [itemCalculadoraPendente, setItemCalculadoraPendente] = useState(null);
-  const [pedidoDetalhe, setPedidoDetalhe] = useState(null);
-  const [detalheRecemCriado, setDetalheRecemCriado] = useState(false);
-  const [pedidoBaixa, setPedidoBaixa] = useState(null);
-  const [pedidoPagamento, setPedidoPagamento] = useState(null);
-
-  const carregarCatalogos = useCallback(async () => {
-    try {
-      const [c, m, v, f, tv, tf, tp] = await Promise.all([
-        api.get('/clientes/'), api.get('/estoque/molduras'), api.get('/estoque/vidros'),
-        api.get('/estoque/fundos'), api.get('/calculadora/tabela-vidro'),
-        api.get('/calculadora/tabela-fundo'), api.get('/calculadora/tabela-paspatour'),
-      ]);
-      setClientes(c.data || []);
-      setCatalogos({ molduras: m.data || [], vidros: v.data || [], fundos: f.data || [], tabelaVidro: tv.data || [], tabelaFundo: tf.data || [], tabelaPaspatour: tp.data || [] });
-    } catch (err) {
-      setErro((atual) => atual || err.response?.data?.detail || 'Erro ao carregar catálogos.');
-    }
-  }, []);
-
-  useEffect(() => { carregarCatalogos(); }, [carregarCatalogos]);
-  useEffect(() => { setTermoBusca(termoUrl); }, [termoUrl]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const limpo = termoBusca.trim();
-      if (limpo === termoUrl) return;
-      const proximo = new URLSearchParams(searchParams);
-      if (limpo) proximo.set('q', limpo); else proximo.delete('q');
-      setSearchParams(proximo, { replace: true });
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [termoBusca, termoUrl, searchParams, setSearchParams]);
-
-  useEffect(() => {
-    let ativo = true;
-    const carregarPedidos = async () => {
-      setCarregando(true);
-      setErro('');
-      try {
-        const resp = await api.get('/pedidos/', { params: termoUrl ? { q: termoUrl } : {} });
-        if (ativo) setPedidos(resp.data || []);
-      } catch (err) {
-        if (ativo) setErro(err.response?.data?.detail || 'Erro ao carregar pedidos.');
-      } finally {
-        if (ativo) setCarregando(false);
-      }
-    };
-    carregarPedidos();
-    return () => { ativo = false; };
-  }, [termoUrl]);
-
-  useEffect(() => {
-    if (location.state?.itemCalculadora) {
-      setItemCalculadoraPendente(location.state.itemCalculadora);
-      setPedidoEdicao(null);
-      setFormAberto(true);
-      navigate('/pedidos', { replace: true, state: {} });
-    } else if (location.state?.abrirPedidoId && !carregando) {
-      const idAlvo = location.state.abrirPedidoId;
-      const encontrado = pedidos.find((p) => p.id === idAlvo);
-      setDetalheRecemCriado(false);
-      if (encontrado) setPedidoDetalhe(encontrado);
-      else api.get(`/pedidos/${idAlvo}`).then((r) => setPedidoDetalhe(r.data)).catch(() => {});
-      navigate('/pedidos', { replace: true, state: {} });
-    }
-  }, [location.state, navigate, pedidos, carregando]);
-
-  const sincronizarPedido = (atualizado) => {
-    setPedidos((lista) => (lista.some((p) => p.id === atualizado.id) ? lista.map((p) => (p.id === atualizado.id ? atualizado : p)) : [atualizado, ...lista]));
-    if (pedidoDetalhe?.id === atualizado.id) setPedidoDetalhe(atualizado);
-    if (pedidoPagamento?.id === atualizado.id) setPedidoPagamento(atualizado);
-  };
-
-  const mudarStatus = async (pedido, eixo, novoStatus) => {
-    try {
-      const resp = await api.patch(`/pedidos/${pedido.id}/status`, { eixo, novo_status: novoStatus });
-      setDetalheRecemCriado(false);
-      sincronizarPedido(resp.data);
-      notificar(`Pedido ${pedido.numero_pedido} atualizado com sucesso.`);
-    } catch (err) {
-      notificar(err.response?.data?.detail || 'Não foi possível atualizar o status.', 'danger');
-    }
-  };
-
-  const baixarPdf = async (pedido) => {
-    try {
-      const resp = await api.get(`/pedidos/${pedido.id}/pdf`, { responseType: 'blob' });
-      const url = URL.createObjectURL(new Blob([resp.data], { type: 'application/pdf' }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: `${pedido.numero_pedido}.pdf` });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      notificar('Erro ao gerar o PDF do pedido.', 'danger');
-    }
-  };
-
-  const excluirPedido = async (pedido) => {
-    try {
-      await api.delete(`/pedidos/${pedido.id}`);
-      setPedidos((lista) => lista.filter((p) => p.id !== pedido.id));
-      setPedidoDetalhe(null);
-      setDetalheRecemCriado(false);
-      notificar(`Pedido ${pedido.numero_pedido} excluído.`);
-    } catch (err) {
-      notificar(err.response?.data?.detail || 'Erro ao excluir pedido.', 'danger');
-    }
-  };
-
-  const qtdRascunhos = pedidos.filter((p) => p.status_geral === 'rascunho').length;
-  const abrirDetalheExistente = (p) => { setDetalheRecemCriado(false); setPedidoDetalhe(p); };
+  const qtdRascunhos = contadoresGeral?.rascunho ?? 0;
 
   return (
     <div>
@@ -170,32 +81,104 @@ const Pedidos = () => {
         </div>
       </header>
 
-      <BarraBuscaPedidos valor={termoBusca} onChange={setTermoBusca} onLimpar={() => { setTermoBusca(''); const p = new URLSearchParams(searchParams); p.delete('q'); setSearchParams(p, { replace: true }); }} />
+      <BarraBuscaPedidos valor={termoBusca} onChange={setTermoBusca} onLimpar={limparBusca} />
 
       {erro && <Callout variant="danger">{erro}</Callout>}
       {carregando ? (
         <p className="at-muted">Carregando pedidos...</p>
       ) : visao === 'kanban' ? (
         <>
-          <FaixaRascunhosKanban quantidade={qtdRascunhos} onVerRascunhos={() => { setVisao('lista'); setFiltroGeral('rascunho'); }} />
-          <KanbanBoard pedidos={pedidos} onAbrirDetalhe={abrirDetalheExistente} onAbrirBaixa={setPedidoBaixa} onAvancarProducao={(p, st) => mudarStatus(p, 'producao', st)} onMarcarEntregue={(p) => mudarStatus(p, 'geral', 'entregue')} />
+          <FaixaRascunhosKanban
+            quantidade={qtdRascunhos}
+            onVerRascunhos={() => {
+              setVisao('lista');
+              setFiltroGeral('rascunho');
+            }}
+          />
+          <KanbanBoard
+            pedidos={pedidos}
+            onAbrirDetalhe={abrirDetalheExistente}
+            onAbrirBaixa={setPedidoBaixa}
+            onAvancarProducao={(p, st) => mudarStatus(p, 'producao', st)}
+            onMarcarEntregue={(p) => mudarStatus(p, 'geral', 'entregue')}
+          />
         </>
       ) : (
-        <PedidoLista pedidos={pedidos} filtroGeral={filtroGeral} onChangeFiltroGeral={setFiltroGeral} onAbrirDetalhe={abrirDetalheExistente} onEditarRascunho={(p) => { setPedidoEdicao(p); setItemCalculadoraPendente(null); setFormAberto(true); }} onBaixarPdf={baixarPdf} />
+        <PedidoLista
+          pedidos={pedidos}
+          filtroGeral={filtroGeral}
+          onChangeFiltroGeral={setFiltroGeral}
+          total={totalLista}
+          temMais={temMais}
+          carregandoMais={carregandoMais}
+          onCarregarMais={carregarMais}
+          contadoresGeral={contadoresGeral}
+          onAbrirDetalhe={abrirDetalheExistente}
+          onEditarRascunho={(p) => {
+            setPedidoEdicao(p);
+            setItemCalculadoraPendente(null);
+            setFormAberto(true);
+          }}
+          onBaixarPdf={baixarPdf}
+        />
       )}
 
       <ModaisPedidos
-        formAberto={formAberto} onFecharForm={() => { setFormAberto(false); setItemCalculadoraPendente(null); }}
-        pedidoEdicao={pedidoEdicao} itemCalculadoraPendente={itemCalculadoraPendente}
-        clientes={clientes} onClienteCriado={(c) => setClientes((atual) => [c, ...atual])} catalogos={catalogos}
-        onSalvoForm={(p) => { const c = !pedidoEdicao; sincronizarPedido(p); notificar(`Pedido ${p.numero_pedido} salvo!`); if (c && p.status_geral === 'rascunho') { setDetalheRecemCriado(true); setPedidoDetalhe(p); } }}
-        pedidoDetalhe={pedidoDetalhe} detalheRecemCriado={detalheRecemCriado} onFecharDetalhe={() => { setPedidoDetalhe(null); setDetalheRecemCriado(false); }}
-        onEditarRascunho={(p) => { setPedidoDetalhe(null); setDetalheRecemCriado(false); setPedidoEdicao(p); setFormAberto(true); }}
-        onAbrirBaixa={setPedidoBaixa} onAbrirPagamento={setPedidoPagamento} onMudarStatus={mudarStatus} onBaixarPdf={baixarPdf} onExcluirPedido={excluirPedido}
-        pedidoBaixa={pedidoBaixa} onFecharBaixa={() => setPedidoBaixa(null)}
-        onConfirmadoBaixa={(resp) => { sincronizarPedido(resp.pedido); notificar(resp.alertas_ruptura?.length ? `Produção iniciada com ${resp.alertas_ruptura.length} alerta(s) de ruptura.` : `Produção de ${resp.pedido.numero_pedido} iniciada!`, resp.alertas_ruptura?.length ? 'warning' : 'success'); }}
-        pedidoPagamento={pedidoPagamento} onFecharPagamento={() => setPedidoPagamento(null)}
-        onAtualizadoPagamento={(p) => { setDetalheRecemCriado(false); sincronizarPedido(p); notificar(`Financeiro de ${p.numero_pedido} atualizado.`); }}
+        formAberto={formAberto}
+        onFecharForm={() => {
+          setFormAberto(false);
+          setItemCalculadoraPendente(null);
+        }}
+        pedidoEdicao={pedidoEdicao}
+        itemCalculadoraPendente={itemCalculadoraPendente}
+        clientes={clientes}
+        onClienteCriado={(c) => setClientes((atual) => [c, ...atual])}
+        catalogos={catalogos}
+        parametros={parametros}
+        onSalvoForm={(p) => {
+          const criadoAgora = !pedidoEdicao;
+          sincronizarPedido(p);
+          notificar(`Pedido ${p.numero_pedido} salvo!`);
+          if (criadoAgora && p.status_geral === 'rascunho') {
+            setDetalheRecemCriado(true);
+            setPedidoDetalhe(p);
+          }
+        }}
+        pedidoDetalhe={pedidoDetalhe}
+        detalheRecemCriado={detalheRecemCriado}
+        onFecharDetalhe={() => {
+          setPedidoDetalhe(null);
+          setDetalheRecemCriado(false);
+        }}
+        onEditarRascunho={(p) => {
+          setPedidoDetalhe(null);
+          setDetalheRecemCriado(false);
+          setPedidoEdicao(p);
+          setFormAberto(true);
+        }}
+        onAbrirBaixa={setPedidoBaixa}
+        onAbrirPagamento={setPedidoPagamento}
+        onMudarStatus={mudarStatus}
+        onBaixarPdf={baixarPdf}
+        onExcluirPedido={excluirPedido}
+        pedidoBaixa={pedidoBaixa}
+        onFecharBaixa={() => setPedidoBaixa(null)}
+        onConfirmadoBaixa={(resp) => {
+          sincronizarPedido(resp.pedido);
+          notificar(
+            resp.alertas_ruptura?.length
+              ? `Produção iniciada com ${resp.alertas_ruptura.length} alerta(s) de ruptura.`
+              : `Produção de ${resp.pedido.numero_pedido} iniciada!`,
+            resp.alertas_ruptura?.length ? 'warning' : 'success',
+          );
+        }}
+        pedidoPagamento={pedidoPagamento}
+        onFecharPagamento={() => setPedidoPagamento(null)}
+        onAtualizadoPagamento={(p) => {
+          setDetalheRecemCriado(false);
+          sincronizarPedido(p);
+          notificar(`Financeiro de ${p.numero_pedido} atualizado.`);
+        }}
       />
     </div>
   );

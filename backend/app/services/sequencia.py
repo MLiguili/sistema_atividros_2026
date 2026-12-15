@@ -1,10 +1,11 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from datetime import datetime
 
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services.datas import obter_fuso_loja
 
 ATRASOS_LOCK_SQLITE = (0.05, 0.1, 0.2)
 
@@ -13,11 +14,7 @@ def obter_ano_atual_loja() -> int:
     """
     Retorna o ano corrente considerando o fuso horário da loja (America/Sao_Paulo).
     """
-    try:
-        fuso = ZoneInfo("America/Sao_Paulo")
-    except ZoneInfoNotFoundError:
-        fuso = timezone(timedelta(hours=-3))
-    return datetime.now(fuso).year
+    return datetime.now(obter_fuso_loja()).year
 
 
 async def gerar_numero_pedido(db: AsyncSession, ano: int | None = None) -> str:

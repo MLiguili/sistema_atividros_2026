@@ -1,7 +1,7 @@
 import json
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode
 
 
@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     debug: bool = True
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     log_level: str = "INFO"
+    validade_orcamento_dias_uteis: int = Field(default=5, ge=1, le=365)
 
     model_config = {"env_file": ".env"}
 

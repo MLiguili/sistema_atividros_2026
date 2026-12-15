@@ -15,27 +15,37 @@ const FILTROS_GERAL = [
 ];
 
 /**
- * Visão tabular (e cards responsivos no mobile) de todos os pedidos com filtro por status geral e linhas clicáveis.
+ * Visão tabular (e cards responsivos no mobile) de pedidos com filtro server-side,
+ * contadores por status e paginação incremental ("Carregar mais").
  *
  * @param {{
  *   pedidos: Array<object>,
  *   filtroGeral: string,
  *   onChangeFiltroGeral: (f: string) => void,
+ *   total?: number,
+ *   temMais?: boolean,
+ *   carregandoMais?: boolean,
+ *   onCarregarMais?: () => void,
+ *   contadoresGeral?: object | null,
  *   onAbrirDetalhe: (p: object) => void,
  *   onEditarRascunho: (p: object) => void,
  *   onBaixarPdf: (p: object) => void
  * }} props Propriedades da lista.
- * @returns {JSX.Element} Lista filtrável de pedidos.
+ * @returns {JSX.Element} Lista filtrável e paginada de pedidos.
  */
 const PedidoLista = ({
   pedidos,
   filtroGeral,
   onChangeFiltroGeral,
+  total = pedidos.length,
+  temMais = false,
+  carregandoMais = false,
+  onCarregarMais,
+  contadoresGeral = null,
   onAbrirDetalhe,
   onEditarRascunho,
   onBaixarPdf,
 }) => {
-  const filtrados = filtroGeral ? pedidos.filter((p) => p.status_geral === filtroGeral) : pedidos;
 
   const columns = [
     {
@@ -139,27 +149,50 @@ const PedidoLista = ({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)' }}>
       <div className="at-tabs at-pedido-filtros" role="group" aria-label="Filtrar por status do pedido">
-        {FILTROS_GERAL.map((f) => (
-          <button
-            key={f.key || 'todos'}
-            type="button"
-            className={`at-tab ${filtroGeral === f.key ? 'at-tab--active' : ''}`}
-            onClick={() => onChangeFiltroGeral(f.key)}
-          >
-            {f.label}
-          </button>
-        ))}
+        {FILTROS_GERAL.map((f) => {
+          const chaveContador = f.key || 'todos';
+          const qtd = contadoresGeral?.[chaveContador];
+          return (
+            <button
+              key={chaveContador}
+              type="button"
+              className={`at-tab ${filtroGeral === f.key ? 'at-tab--active' : ''}`}
+              onClick={() => onChangeFiltroGeral(f.key)}
+            >
+              {f.label}
+              {typeof qtd === 'number' && <span className="at-tab__count"> ({qtd})</span>}
+            </button>
+          );
+        })}
       </div>
 
       <DataTable
         className="at-table-wrap--cards-mobile"
         columns={columns}
-        data={filtrados}
+        data={pedidos}
         onRowClick={onAbrirDetalhe}
         rowAriaLabel={(row) => `Abrir detalhes do pedido ${row.numero_pedido}`}
         emptyTitle="Nenhum pedido encontrado"
         emptyDescription="Ajuste o filtro ou crie um novo orçamento/pedido."
       />
+
+      {(pedidos.length > 0 || total > 0) && (
+        <div className="at-lista-paginacao">
+          <span className="at-muted at-num">
+            Exibindo {pedidos.length} de {total} pedidos
+          </span>
+          {temMais && (
+            <Button
+              type="button"
+              variant="secondary"
+              loading={carregandoMais}
+              onClick={onCarregarMais}
+            >
+              Carregar mais
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

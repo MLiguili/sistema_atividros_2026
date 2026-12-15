@@ -1,5 +1,5 @@
 import logging
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from fastapi import HTTPException
@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import settings
 from app.models.cliente import Cliente
 from app.models.estoque import Fundo, Moldura, TipoVidro, Vidro
 from app.models.pedido import (
@@ -34,6 +35,7 @@ from app.schemas.pedido import (
     RespostaPrevisaoBaixa,
 )
 from app.services.calculadora import arredondar_2, arredondar_4, calcular_quadro, calcular_vidro_avulso
+from app.services.datas import adicionar_dias_uteis, obter_data_atual_loja
 from app.services.sequencia import gerar_numero_pedido
 
 logger = logging.getLogger(__name__)
@@ -334,6 +336,24 @@ async def _construir_item_pedido(item_in: CriarItemPedido, db: AsyncSession) -> 
     return item_db
 
 
+def resolver_prazo_entrega(
+    prazo_entrega: date | None,
+    prazo_entrega_dias_uteis: int | None,
+    data_base: date,
+) -> date | None:
+    """
+    Resolve a data de entrega a partir de uma data explícita ou de dias úteis sobre a data-base.
+    """
+    if prazo_entrega is not None and prazo_entrega_dias_uteis is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="Informe apenas 'prazo_entrega' ou 'prazo_entrega_dias_uteis', não ambos.",
+        )
+    if prazo_entrega_dias_uteis is not None:
+        return adicionar_dias_uteis(data_base, prazo_entrega_dias_uteis)
+    return prazo_entrega
+
+
 async def criar_novo_pedido(dados: CriarPedido, db: AsyncSession) -> Pedido:
     """
     Cria um novo orçamento/pedido em rascunho com número sequencial atômico e snapshots dos itens.
@@ -343,7 +363,16 @@ async def criar_novo_pedido(dados: CriarPedido, db: AsyncSession) -> Pedido:
         raise HTTPException(status_code=404, detail="Cliente não encontrado")
 
     numero = await gerar_numero_pedido(db)
-    validade = dados.data_validade_orcamento or (date.today() + timedelta(days=7))
+    hoje_loja = obter_data_atual_loja()
+    validade = dados.data_validade_orcamento or adicionar_dias_uteis(
+        hoje_loja,
+        settings.validade_orcamento_dias_uteis,
+    )
+    prazo_entrega = resolver_prazo_entrega(
+        dados.prazo_entrega,
+        dados.prazo_entrega_dias_uteis,
+        hoje_loja,
+    )
 
     logger.info("Criando pedido %s para cliente_id=%s", numero, dados.cliente_id)
 
@@ -354,7 +383,7 @@ async def criar_novo_pedido(dados: CriarPedido, db: AsyncSession) -> Pedido:
         status_producao=StatusProducao.pendente,
         status_financeiro=StatusFinanceiro.sem_pagamento,
         data_validade_orcamento=validade,
-        prazo_entrega=dados.prazo_entrega,
+        prazo_entrega=prazo_entrega,
         endereco_entrega=dados.endereco_entrega,
         frete=arredondar_2(dados.frete),
         desconto_valor=arredondar_2(dados.desconto_valor),
@@ -398,9 +427,14 @@ async def atualizar_pedido_rascunho(pedido_id: int, dados: CriarPedido, db: Asyn
     if cliente_existe.scalar_one_or_none() is None:
         raise HTTPException(status_code=404, detail="Cliente não encontrado")
 
+    hoje_loja = obter_data_atual_loja()
     pedido.cliente_id = dados.cliente_id
     pedido.data_validade_orcamento = dados.data_validade_orcamento or pedido.data_validade_orcamento
-    pedido.prazo_entrega = dados.prazo_entrega
+    pedido.prazo_entrega = resolver_prazo_entrega(
+        dados.prazo_entrega,
+        dados.prazo_entrega_dias_uteis,
+        hoje_loja,
+    )
     pedido.endereco_entrega = dados.endereco_entrega
     pedido.frete = arredondar_2(dados.frete)
     pedido.desconto_valor = arredondar_2(dados.desconto_valor)
