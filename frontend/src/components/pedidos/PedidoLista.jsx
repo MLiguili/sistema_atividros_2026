@@ -25,6 +25,7 @@ const FILTROS_GERAL = [
  *   total?: number,
  *   temMais?: boolean,
  *   carregandoMais?: boolean,
+ *   atualizando?: boolean,
  *   onCarregarMais?: () => void,
  *   contadoresGeral?: object | null,
  *   onAbrirDetalhe: (p: object) => void,
@@ -40,6 +41,7 @@ const PedidoLista = ({
   total = pedidos.length,
   temMais = false,
   carregandoMais = false,
+  atualizando = false,
   onCarregarMais,
   contadoresGeral = null,
   onAbrirDetalhe,
@@ -148,7 +150,7 @@ const PedidoLista = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)' }}>
-      <div className="at-tabs at-pedido-filtros" role="group" aria-label="Filtrar por status do pedido">
+      <div className="at-tabs at-pedido-filtros" role="group" aria-label="Filtrar por status do pedido" aria-busy={atualizando}>
         {FILTROS_GERAL.map((f) => {
           const chaveContador = f.key || 'todos';
           const qtd = contadoresGeral?.[chaveContador];
@@ -166,15 +168,23 @@ const PedidoLista = ({
         })}
       </div>
 
-      <DataTable
-        className="at-table-wrap--cards-mobile"
-        columns={columns}
-        data={pedidos}
-        onRowClick={onAbrirDetalhe}
-        rowAriaLabel={(row) => `Abrir detalhes do pedido ${row.numero_pedido}`}
-        emptyTitle="Nenhum pedido encontrado"
-        emptyDescription="Ajuste o filtro ou crie um novo orçamento/pedido."
-      />
+      {atualizando && (
+        <div className="at-lista-atualizando" role="status" aria-live="polite">
+          Atualizando...
+        </div>
+      )}
+
+      <div className={atualizando ? 'at-lista-conteudo at-lista-conteudo--atualizando' : 'at-lista-conteudo'}>
+        <DataTable
+          className="at-table-wrap--cards-mobile"
+          columns={columns}
+          data={pedidos}
+          onRowClick={onAbrirDetalhe}
+          rowAriaLabel={(row) => `Abrir detalhes do pedido ${row.numero_pedido}`}
+          emptyTitle="Nenhum pedido encontrado"
+          emptyDescription="Ajuste o filtro ou crie um novo orçamento/pedido."
+        />
+      </div>
 
       {(pedidos.length > 0 || total > 0) && (
         <div className="at-lista-paginacao">

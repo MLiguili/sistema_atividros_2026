@@ -2,8 +2,9 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../api/config';
+import { limparCacheBaseOperacao } from '../services/baseOperacaoPedidosCache';
 import { RotaInicial } from '../App';
 import Layout from '../components/Layout';
 import StatusBadge from '../components/ui/StatusBadge';
@@ -34,6 +35,11 @@ const RotaAtual = () => {
 };
 
 describe('Onda 2 — Rotas Mobile (#22), Fluxo Rascunho (#21), Copy (#24) e Botão Verde (#23)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    limparCacheBaseOperacao();
+  });
+
   it('redireciona "/" para "/calculadora" no mobile sem loop ao acessar "/dashboard" e preserva "/" no desktop (#22)', () => {
     const originalMatchMedia = window.matchMedia;
 

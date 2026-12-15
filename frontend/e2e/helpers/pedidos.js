@@ -80,7 +80,7 @@ export async function criarOrcamentoServicoLivre(page, opcoes = {}) {
  */
 export async function abrirDetalhePedidoNaLista(page, numeroPedido) {
   await page.getByRole('button', { name: /^lista$/i }).click();
-  const filtroTodos = page.getByRole('button', { name: /^todos$/i });
+  const filtroTodos = page.getByRole('button', { name: /^todos/i });
   if (await filtroTodos.isVisible()) {
     await filtroTodos.click();
   }

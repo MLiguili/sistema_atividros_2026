@@ -25,6 +25,9 @@ import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } fr
  *   recemCriado?: boolean,
  *   onClose: () => void,
  *   pedido: object | null,
+ *   carregando?: boolean,
+ *   erro?: string,
+ *   onTentarNovamente?: () => void,
  *   onEditarRascunho: (p: object) => void,
  *   onAbrirBaixa: (p: object) => void,
  *   onAbrirPagamento: (p: object) => void,
@@ -39,6 +42,9 @@ const PedidoDetalhe = ({
   recemCriado = false,
   onClose,
   pedido,
+  carregando = false,
+  erro = '',
+  onTentarNovamente,
   onEditarRascunho,
   onAbrirBaixa,
   onAbrirPagamento,
@@ -50,7 +56,37 @@ const PedidoDetalhe = ({
   const [confirmExcluir, setConfirmExcluir] = useState(false);
   const [processando, setProcessando] = useState(false);
 
-  if (!pedido) return null;
+  if (!open) return null;
+
+  const tituloDialog = pedido?.numero_pedido ? `Pedido ${pedido.numero_pedido}` : 'Detalhes do Pedido';
+
+  if (carregando || !pedido || erro) {
+    return (
+      <Dialog open={open} onClose={onClose} title={tituloDialog} size="lg">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)' }}>
+          {erro ? (
+            <>
+              <Callout variant="danger">{erro}</Callout>
+              {onTentarNovamente && (
+                <div className="at-actions" style={{ justifyContent: 'flex-end' }}>
+                  <Button type="button" variant="secondary" onClick={onClose}>
+                    Fechar
+                  </Button>
+                  <Button type="button" variant="primary" onClick={onTentarNovamente}>
+                    Tentar novamente
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="at-muted" aria-busy="true">
+              Carregando detalhes completos do pedido...
+            </p>
+          )}
+        </div>
+      </Dialog>
+    );
+  }
 
   const preProducao = ['pendente', 'aguardando_material', 'na_fila'].includes(pedido.status_producao);
   const podeExcluir =

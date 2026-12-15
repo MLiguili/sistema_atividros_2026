@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -353,3 +354,103 @@ async def test_listar_pedidos_paginado_e_contadores(
     assert legado.status_code == 200
     assert isinstance(legado.json(), list)
     assert len(legado.json()) == total_inicial + 4
+
+
+@pytest.mark.asyncio
+async def test_paginado_dto_leve_e_contagem_queries_sql(
+    client: AsyncClient,
+    cabecalho_autorizacao: dict,
+    db_session: AsyncSession,
+):
+    """
+    Garante DTO leve (RespostaPedidoListagem), limite até 200, modo contadores (limit=0)
+    e meta estrita de queries SQL em GET /pedidos/paginado (#37 / ADR-011).
+    """
+    cliente = Cliente(
+        nome="Beatriz",
+        sobrenome="Performance",
+        telefone="11933330001",
+        email="beatriz@example.com",
+        endereco="Rua das Flores, 100",
+    )
+    db_session.add(cliente)
+    await db_session.commit()
+    await db_session.refresh(cliente)
+
+    resp_criado = await client.post(
+        "/pedidos/",
+        headers=cabecalho_autorizacao,
+        json=_payload_servico_simples(cliente.id, "Serviço pesado"),
+    )
+    assert resp_criado.status_code == 201
+
+    bind = db_session.get_bind()
+    engine_sincrono = getattr(bind, "sync_engine", bind)
+    queries_executadas: list[str] = []
+
+    def registrar_query(conn, cursor, statement, parameters, context, executemany):
+        # Exclui consulta de autenticação JWT (Depends(obter_usuario_atual)) para medir apenas o endpoint
+        if "FROM usuarios" not in statement:
+            queries_executadas.append(statement)
+
+    event.listen(engine_sincrono, "before_cursor_execute", registrar_query)
+    try:
+        queries_executadas.clear()
+        resp_lista = await client.get(
+            "/pedidos/paginado",
+            headers=cabecalho_autorizacao,
+            params={"limit": 20, "offset": 0},
+        )
+        assert resp_lista.status_code == 200
+        assert len(queries_executadas) <= 3
+
+        dados_lista = resp_lista.json()
+        assert len(dados_lista["itens"]) >= 1
+        primeiro = dados_lista["itens"][0]
+        assert set(primeiro.keys()) >= {
+            "id",
+            "cliente_id",
+            "numero_pedido",
+            "status_geral",
+            "status_producao",
+            "status_financeiro",
+            "valor_total",
+            "valor_pago",
+            "saldo_devedor",
+            "criado_em",
+            "atualizado_em",
+            "requer_estorno",
+            "cliente",
+        }
+        for campo_pesado in ("itens", "pagamentos", "eventos", "tem_item_abaixo_do_sugerido"):
+            assert campo_pesado not in primeiro
+
+        assert set(primeiro["cliente"].keys()) == {"id", "nome", "sobrenome", "telefone"}
+
+        queries_executadas.clear()
+        resp_contadores = await client.get(
+            "/pedidos/paginado",
+            headers=cabecalho_autorizacao,
+            params={"limit": 0, "offset": 0},
+        )
+        assert resp_contadores.status_code == 200
+        assert len(queries_executadas) == 1
+        dados_contadores = resp_contadores.json()
+        assert dados_contadores["itens"] == []
+        assert dados_contadores["total"] >= 1
+        assert dados_contadores["tem_mais"] is True
+
+        resp_kanban_200 = await client.get(
+            "/pedidos/paginado",
+            headers=cabecalho_autorizacao,
+            params={"limit": 200, "offset": 0, "status_geral": "confirmado"},
+        )
+        assert resp_kanban_200.status_code == 200
+    finally:
+        event.remove(engine_sincrono, "before_cursor_execute", registrar_query)
+
+    resp_legado = await client.get("/pedidos/", headers=cabecalho_autorizacao)
+    assert resp_legado.status_code == 200
+    assert "itens" in resp_legado.json()[0]
+    assert "pagamentos" in resp_legado.json()[0]
+    assert "eventos" in resp_legado.json()[0]

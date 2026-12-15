@@ -33,6 +33,7 @@ from app.services.pedido import (
     estornar_pagamento_pedido,
     obter_previsao_baixa_estoque,
     opcoes_carregamento_pedido,
+    opcoes_carregamento_pedido_resumo,
     realizar_baixa_estoque_assistida,
     registrar_pagamento_pedido,
 )
@@ -103,13 +104,14 @@ async def listar_pedidos_paginado(
     status_geral: StatusGeral | None = Query(default=None),
     status_producao: StatusProducao | None = Query(default=None),
     q: str | None = Query(default=None, description="Busca por número do pedido ou nome do cliente"),
-    limit: int = Query(default=20, ge=1, le=100),
+    limit: int = Query(default=20, ge=0, le=200),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(obter_db),
     _=Depends(obter_usuario_atual),
 ):
     """
-    Lista pedidos de forma paginada com ordenação determinística e contadores por status_geral.
+    Lista pedidos de forma paginada com DTO leve, ordenação determinística e contadores por status_geral.
+    Quando limit=0, retorna apenas os contadores em uma única query GROUP BY sem buscar itens.
     """
     stmt_contadores = _aplicar_filtros_pedidos(
         select(Pedido.status_geral, func.count(Pedido.id)).group_by(Pedido.status_geral),
@@ -130,22 +132,27 @@ async def listar_pedidos_paginado(
     contadores = ContadoresStatusGeral(todos=total_todos, **mapa_contadores)
     total_filtrado = total_todos if status_geral is None else mapa_contadores[status_geral.value]
 
-    stmt_itens = _aplicar_filtros_pedidos(
-        select(Pedido).options(*opcoes_carregamento_pedido()),
-        cliente_id=cliente_id,
-        status_geral=status_geral,
-        status_producao=status_producao,
-        q=q,
-    )
-    stmt_itens = stmt_itens.order_by(Pedido.criado_em.desc(), Pedido.id.desc()).limit(limit).offset(offset)
-    itens = (await db.execute(stmt_itens)).scalars().unique().all()
+    if limit == 0:
+        itens = []
+        tem_mais = offset < total_filtrado
+    else:
+        stmt_itens = _aplicar_filtros_pedidos(
+            select(Pedido).options(*opcoes_carregamento_pedido_resumo()),
+            cliente_id=cliente_id,
+            status_geral=status_geral,
+            status_producao=status_producao,
+            q=q,
+        )
+        stmt_itens = stmt_itens.order_by(Pedido.criado_em.desc(), Pedido.id.desc()).limit(limit).offset(offset)
+        itens = (await db.execute(stmt_itens)).scalars().unique().all()
+        tem_mais = (offset + len(itens)) < total_filtrado
 
     return RespostaPedidosPaginados(
         itens=itens,
         total=total_filtrado,
         limit=limit,
         offset=offset,
-        tem_mais=(offset + len(itens)) < total_filtrado,
+        tem_mais=tem_mais,
         contadores_geral=contadores,
     )
 

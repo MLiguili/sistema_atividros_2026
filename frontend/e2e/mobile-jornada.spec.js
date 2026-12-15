@@ -112,4 +112,42 @@ test.describe('Atividros E2E — Jornada Mobile (390x844)', () => {
 
     monitor.assertSemErros();
   });
+
+  test('Issue #36: raias financeiras recolhíveis no mobile (>= 44px) sem overflow horizontal', async ({ page }) => {
+    const monitor = monitorarErrosCriticos(page);
+    await fazerLoginAdmin(page);
+
+    await navegarPeloMenu(page, /pedidos/i);
+    await expect(page).toHaveURL(/\/pedidos/);
+
+    const raias = page.locator('.at-kanban-lane');
+    await expect(raias).toHaveCount(3);
+
+    const toggles = page.locator('.at-kanban-lane__toggle');
+    const qtdToggles = await toggles.count();
+    for (let i = 0; i < qtdToggles; i += 1) {
+      const box = await toggles.nth(i).boundingBox();
+      expect(box).not.toBeNull();
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+
+    // Se houver raia recolhida na etapa atual, testa expansão tocando no cabeçalho
+    const primeiraRecolhida = page.locator('.at-kanban-lane[data-mobile-expanded="false"]').first();
+    if ((await primeiraRecolhida.count()) > 0) {
+      const labelRaia = await primeiraRecolhida.getAttribute('aria-label');
+      const raiaAlvo = page.getByRole('region', { name: labelRaia });
+      const btnToggle = raiaAlvo.locator('.at-kanban-lane__toggle');
+      await expect(btnToggle).toHaveAttribute('aria-expanded', 'false');
+      await btnToggle.click();
+      await expect(raiaAlvo).toHaveAttribute('data-mobile-expanded', 'true');
+      await expect(btnToggle).toHaveAttribute('aria-expanded', 'true');
+      const celulaAtiva = raiaAlvo.locator('.at-kanban__cell:not(.at-kanban__cell--hidden-mobile)');
+      await expect(celulaAtiva.getByText('Sem pedidos nesta etapa.')).toBeVisible();
+    }
+
+    const semOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    expect(semOverflow).toBe(true);
+
+    monitor.assertSemErros();
+  });
 });

@@ -10,7 +10,7 @@ import ModaisPedidos from '../components/pedidos/ModaisPedidos';
 import { usePedidosOperacao } from '../hooks/usePedidosOperacao';
 
 /**
- * Orquestrador da página de Pedidos e Orçamentos (Kanban de 6 etapas, Lista paginada, busca ?q= e modais).
+ * Orquestrador da página de Pedidos e Orçamentos (Kanban em raias financeiras, Lista paginada, busca ?q= e modais).
  *
  * @returns {JSX.Element} Página de Pedidos.
  */
@@ -28,33 +28,46 @@ const Pedidos = () => {
     temMais,
     contadoresGeral,
     clientes,
-    setClientes,
+    registrarClienteCriado,
     catalogos,
     parametros,
-    carregando,
+    carregamentoInicial,
+    atualizando,
     carregandoMais,
     erro,
     formAberto,
-    setFormAberto,
     pedidoEdicao,
-    setPedidoEdicao,
     itemCalculadoraPendente,
-    setItemCalculadoraPendente,
+    carregandoForm,
+    erroForm,
+    abrirNovoOrcamento,
+    abrirEdicaoRascunho,
+    tentarNovamenteForm,
+    fecharForm,
+    onSalvoForm,
+    detalheAberto,
     pedidoDetalhe,
-    setPedidoDetalhe,
+    carregandoDetalhe,
+    erroDetalhe,
     detalheRecemCriado,
-    setDetalheRecemCriado,
+    abrirDetalheExistente,
+    tentarNovamenteDetalhe,
+    fecharDetalhe,
     pedidoBaixa,
     setPedidoBaixa,
+    pagamentoAberto,
     pedidoPagamento,
-    setPedidoPagamento,
+    carregandoPagamento,
+    erroPagamento,
+    abrirPagamento,
+    tentarNovamentePagamento,
+    fecharPagamento,
     notificar,
     sincronizarPedido,
     mudarStatus,
     baixarPdf,
     excluirPedido,
     carregarMais,
-    abrirDetalheExistente,
   } = usePedidosOperacao();
 
   const qtdRascunhos = contadoresGeral?.rascunho ?? 0;
@@ -75,7 +88,7 @@ const Pedidos = () => {
               <List size={15} aria-hidden="true" /> Lista
             </button>
           </div>
-          <Button variant="primary" onClick={() => { setPedidoEdicao(null); setItemCalculadoraPendente(null); setFormAberto(true); }}>
+          <Button variant="primary" onClick={abrirNovoOrcamento}>
             <Plus size={16} aria-hidden="true" /> Novo Orçamento
           </Button>
         </div>
@@ -84,10 +97,10 @@ const Pedidos = () => {
       <BarraBuscaPedidos valor={termoBusca} onChange={setTermoBusca} onLimpar={limparBusca} />
 
       {erro && <Callout variant="danger">{erro}</Callout>}
-      {carregando ? (
+      {carregamentoInicial ? (
         <p className="at-muted">Carregando pedidos...</p>
       ) : visao === 'kanban' ? (
-        <>
+        <div aria-busy={atualizando}>
           <FaixaRascunhosKanban
             quantidade={qtdRascunhos}
             onVerRascunhos={() => {
@@ -102,7 +115,7 @@ const Pedidos = () => {
             onAvancarProducao={(p, st) => mudarStatus(p, 'producao', st)}
             onMarcarEntregue={(p) => mudarStatus(p, 'geral', 'entregue')}
           />
-        </>
+        </div>
       ) : (
         <PedidoLista
           pedidos={pedidos}
@@ -111,53 +124,38 @@ const Pedidos = () => {
           total={totalLista}
           temMais={temMais}
           carregandoMais={carregandoMais}
+          atualizando={atualizando}
           onCarregarMais={carregarMais}
           contadoresGeral={contadoresGeral}
           onAbrirDetalhe={abrirDetalheExistente}
-          onEditarRascunho={(p) => {
-            setPedidoEdicao(p);
-            setItemCalculadoraPendente(null);
-            setFormAberto(true);
-          }}
+          onEditarRascunho={abrirEdicaoRascunho}
           onBaixarPdf={baixarPdf}
         />
       )}
 
       <ModaisPedidos
         formAberto={formAberto}
-        onFecharForm={() => {
-          setFormAberto(false);
-          setItemCalculadoraPendente(null);
-        }}
+        onFecharForm={fecharForm}
         pedidoEdicao={pedidoEdicao}
         itemCalculadoraPendente={itemCalculadoraPendente}
         clientes={clientes}
-        onClienteCriado={(c) => setClientes((atual) => [c, ...atual])}
+        onClienteCriado={registrarClienteCriado}
         catalogos={catalogos}
         parametros={parametros}
-        onSalvoForm={(p) => {
-          const criadoAgora = !pedidoEdicao;
-          sincronizarPedido(p);
-          notificar(`Pedido ${p.numero_pedido} salvo!`);
-          if (criadoAgora && p.status_geral === 'rascunho') {
-            setDetalheRecemCriado(true);
-            setPedidoDetalhe(p);
-          }
-        }}
+        carregandoForm={carregandoForm}
+        erroForm={erroForm}
+        onTentarNovamenteForm={tentarNovamenteForm}
+        onSalvoForm={onSalvoForm}
+        detalheAberto={detalheAberto}
         pedidoDetalhe={pedidoDetalhe}
+        carregandoDetalhe={carregandoDetalhe}
+        erroDetalhe={erroDetalhe}
+        onTentarNovamenteDetalhe={tentarNovamenteDetalhe}
         detalheRecemCriado={detalheRecemCriado}
-        onFecharDetalhe={() => {
-          setPedidoDetalhe(null);
-          setDetalheRecemCriado(false);
-        }}
-        onEditarRascunho={(p) => {
-          setPedidoDetalhe(null);
-          setDetalheRecemCriado(false);
-          setPedidoEdicao(p);
-          setFormAberto(true);
-        }}
+        onFecharDetalhe={fecharDetalhe}
+        onEditarRascunho={abrirEdicaoRascunho}
         onAbrirBaixa={setPedidoBaixa}
-        onAbrirPagamento={setPedidoPagamento}
+        onAbrirPagamento={abrirPagamento}
         onMudarStatus={mudarStatus}
         onBaixarPdf={baixarPdf}
         onExcluirPedido={excluirPedido}
@@ -172,10 +170,13 @@ const Pedidos = () => {
             resp.alertas_ruptura?.length ? 'warning' : 'success',
           );
         }}
+        pagamentoAberto={pagamentoAberto}
         pedidoPagamento={pedidoPagamento}
-        onFecharPagamento={() => setPedidoPagamento(null)}
+        carregandoPagamento={carregandoPagamento}
+        erroPagamento={erroPagamento}
+        onTentarNovamentePagamento={tentarNovamentePagamento}
+        onFecharPagamento={fecharPagamento}
         onAtualizadoPagamento={(p) => {
-          setDetalheRecemCriado(false);
           sincronizarPedido(p);
           notificar(`Financeiro de ${p.numero_pedido} atualizado.`);
         }}

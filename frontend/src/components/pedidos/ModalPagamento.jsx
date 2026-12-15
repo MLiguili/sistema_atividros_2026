@@ -22,11 +22,22 @@ const FORMAS_PAGAMENTO = [
  *   open: boolean,
  *   onClose: () => void,
  *   pedido: object | null,
+ *   carregando?: boolean,
+ *   erroCarregamento?: string,
+ *   onTentarNovamente?: () => void,
  *   onAtualizado: (pedidoAtualizado: object) => void
  * }} props Propriedades do modal de pagamentos.
  * @returns {JSX.Element | null} Modal financeiro do pedido.
  */
-const ModalPagamento = ({ open, onClose, pedido, onAtualizado }) => {
+const ModalPagamento = ({
+  open,
+  onClose,
+  pedido,
+  carregando = false,
+  erroCarregamento = '',
+  onTentarNovamente,
+  onAtualizado,
+}) => {
   const [valor, setValor] = useState('');
   const [forma, setForma] = useState('pix');
   const [observacao, setObservacao] = useState('');
@@ -42,7 +53,37 @@ const ModalPagamento = ({ open, onClose, pedido, onAtualizado }) => {
     setForma('pix');
   }, [open, pedido]);
 
-  if (!pedido) return null;
+  if (!open) return null;
+
+  const tituloDialog = pedido?.numero_pedido ? `Pagamentos — ${pedido.numero_pedido}` : 'Pagamentos do Pedido';
+
+  if (carregando || !pedido || erroCarregamento) {
+    return (
+      <Dialog open={open} onClose={onClose} title={tituloDialog} size="md" closeOnBackdrop={false}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)' }}>
+          {erroCarregamento ? (
+            <>
+              <Callout variant="danger">{erroCarregamento}</Callout>
+              <div className="at-actions" style={{ justifyContent: 'flex-end' }}>
+                <Button type="button" variant="secondary" onClick={onClose}>
+                  Fechar
+                </Button>
+                {onTentarNovamente && (
+                  <Button type="button" variant="primary" onClick={onTentarNovamente}>
+                    Tentar novamente
+                  </Button>
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="at-muted" aria-busy="true">
+              Carregando lançamentos financeiros...
+            </p>
+          )}
+        </div>
+      </Dialog>
+    );
+  }
 
   const registrarPagamento = async (e) => {
     e.preventDefault();

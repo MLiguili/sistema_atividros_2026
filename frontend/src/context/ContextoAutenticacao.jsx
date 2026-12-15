@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import api from '../api/config';
+import { limparCacheBaseOperacao } from '../services/baseOperacaoPedidosCache';
 
 const ContextoAutenticacao = createContext();
 
@@ -76,6 +77,7 @@ export const ProvedorAutenticacao = ({ children }) => {
    * Encerra a sessão local removendo o token JWT armazenado.
    */
   const logout = () => {
+    limparCacheBaseOperacao();
     localStorage.removeItem('token_atividros');
     setUsuario(null);
   };

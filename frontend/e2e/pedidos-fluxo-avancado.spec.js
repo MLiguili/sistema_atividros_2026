@@ -429,16 +429,20 @@ test.describe('Atividros E2E — Pedidos, Pagamentos, Kanban e Ciclo Completo', 
     await expect(page.getByRole('row', { name: /202600008/ })).toBeVisible();
     await expect(page.getByRole('cell', { name: /Studio Vértice Arquitetura/ })).toBeVisible();
 
-    // Limpa busca e confirma restauração da URL e da tabela
+    // Limpa busca e confirma restauração da URL e da paginação sem depender do volume do banco
     const reqListaLimpa = page.waitForResponse(
       (resp) => resp.url().includes('/pedidos/paginado') && !resp.url().includes('q=') && resp.request().method() === 'GET',
     );
     await page.getByRole('button', { name: /limpar busca/i }).click();
-    expect((await reqListaLimpa).status()).toBe(200);
+    const respListaLimpa = await reqListaLimpa;
+    expect(respListaLimpa.status()).toBe(200);
+    const dadosListaLimpa = await respListaLimpa.json();
     await expect(page).toHaveURL(/\/pedidos$/);
-    await expect(page.getByText(/Exibindo \d+ de \d+ pedidos/i)).toBeVisible();
-    await expect.poll(async () => page.locator('tbody tr').count()).toBeGreaterThan(1);
-    await expect(page.getByRole('row', { name: /202600008/ })).toHaveCount(0);
+    await expect(
+      page.getByText(`Exibindo ${dadosListaLimpa.itens.length} de ${dadosListaLimpa.total} pedidos`),
+    ).toBeVisible();
+    await expect.poll(async () => page.locator('tbody tr').count()).toBe(dadosListaLimpa.itens.length);
+    expect(dadosListaLimpa.itens.length).toBeGreaterThan(1);
 
     monitor.assertSemErros();
   });
@@ -616,25 +620,35 @@ test.describe('Atividros E2E — Pedidos, Pagamentos, Kanban e Ciclo Completo', 
     }
   });
 
-  test('Issue #29 (parte 2): Kanban focado em confirmados, paginação na Lista e debounce sem reversão', async ({ page }) => {
+  test('Issue #29 (parte 2): Kanban em chamada única (#37), paginação na Lista e debounce sem reversão', async ({ page }) => {
     const monitor = monitorarErrosCriticos(page);
     await fazerLoginAdmin(page);
 
-    const reqKanbanConfirmados = page.waitForResponse(
-      (resp) => resp.url().includes('/pedidos/') && resp.url().includes('status_geral=confirmado') && !resp.url().includes('paginado') && resp.request().method() === 'GET',
-    );
-    const reqContagemRascunhos = page.waitForResponse(
-      (resp) => resp.url().includes('/pedidos/paginado') && resp.url().includes('limit=1') && resp.request().method() === 'GET',
+    const reqKanbanPaginado = page.waitForResponse(
+      (resp) =>
+        resp.url().includes('/pedidos/paginado') &&
+        resp.url().includes('status_geral=confirmado') &&
+        resp.url().includes('limit=200') &&
+        resp.url().includes('offset=0') &&
+        resp.request().method() === 'GET',
     );
     await page.getByRole('navigation').getByRole('link', { name: /pedidos/i }).click();
     await expect(page).toHaveURL(/\/pedidos/);
-    expect((await reqKanbanConfirmados).status()).toBe(200);
-    expect((await reqContagemRascunhos).status()).toBe(200);
+    const respKanban = await reqKanbanPaginado;
+    expect(respKanban.status()).toBe(200);
+    const dadosKanban = await respKanban.json();
+    if (dadosKanban.itens.length > 0) {
+      expect(dadosKanban.itens[0]).not.toHaveProperty('itens');
+      expect(dadosKanban.itens[0]).not.toHaveProperty('pagamentos');
+      expect(dadosKanban.itens[0]).not.toHaveProperty('eventos');
+    }
 
     // Alterna para Lista e valida endpoint /pedidos/paginado com limit=20 e contadores nas abas
-    const reqListaInicial = page.waitForResponse(
-      (resp) => resp.url().includes('/pedidos/paginado') && resp.url().includes('limit=20') && resp.url().includes('offset=0') && resp.request().method() === 'GET',
-    );
+    const reqListaInicial = page.waitForResponse((resp) => {
+      if (!resp.url().includes('/pedidos/paginado') || resp.request().method() !== 'GET') return false;
+      const sp = new URL(resp.url()).searchParams;
+      return sp.get('limit') === '20' && sp.get('offset') === '0';
+    });
     await page.getByRole('button', { name: /^lista$/i }).click();
     const respListaInicial = await reqListaInicial;
     expect(respListaInicial.status()).toBe(200);
@@ -712,6 +726,93 @@ test.describe('Atividros E2E — Pedidos, Pagamentos, Kanban e Ciclo Completo', 
     await expect(
       page.getByText(`Exibindo ${dadosInicial.itens.length} de ${dadosInicial.total} pedidos`),
     ).toBeVisible();
+
+    monitor.assertSemErros();
+  });
+
+  test('Onda 4 (#37 e #36): 1 request no mount de /pedidos, lazy load com cache, detalhe sob demanda e 3 raias financeiras sincronizadas', async ({ page, request }) => {
+    const monitor = monitorarErrosCriticos(page);
+    const token = await obterTokenAdminAPI(request);
+    await fazerLoginAdmin(page);
+
+    const requestsEmMount = [];
+    const listenerRequest = (req) => {
+      if (req.url().includes('/api/')) {
+        requestsEmMount.push(req.url());
+      }
+    };
+    page.on('request', listenerRequest);
+
+    await page.getByRole('navigation').getByRole('link', { name: /pedidos/i }).click();
+    await expect(page).toHaveURL(/\/pedidos/);
+
+    // 3 raias financeiras e cabeçalho único sincronizado visíveis
+    const raiaSem = page.getByRole('region', { name: /Raia Sem Pagamento/i });
+    const raiaParcial = page.getByRole('region', { name: /Raia Pgto\. Parcial/i });
+    const raiaPago = page.getByRole('region', { name: /Raia Pago Total/i });
+    await expect(raiaSem).toBeVisible();
+    await expect(raiaParcial).toBeVisible();
+    await expect(raiaPago).toBeVisible();
+    await expect(page.locator('.at-kanban__header-row')).toBeVisible();
+
+    page.off('request', listenerRequest);
+
+    // Meta #37: 1 endpoint /pedidos/paginado no mount (tolerando 2x em React StrictMode dev) e zero catálogos
+    const chamadasPedidos = requestsEmMount.filter((u) => u.includes('/pedidos/'));
+    expect(new Set(chamadasPedidos).size).toBe(1);
+    expect(chamadasPedidos.length).toBeLessThanOrEqual(2);
+    expect(chamadasPedidos[0]).toContain('/pedidos/paginado');
+    expect(requestsEmMount.some((u) => u.includes('/clientes/') || u.includes('/estoque/') || u.includes('/calculadora/') || u.includes('/pedidos/parametros'))).toBe(false);
+
+    // Verifica alinhamento das colunas entre cabeçalho e raia expandida no desktop 1280x800
+    const colHeadBox = await page.locator('.at-kanban__col-head').first().boundingBox();
+    const laneCellBox = await page.locator('.at-kanban-lane__grid .at-kanban__cell').first().boundingBox();
+    expect(colHeadBox).not.toBeNull();
+    expect(laneCellBox).not.toBeNull();
+    expect(Math.abs(colHeadBox.x - laneCellBox.x)).toBeLessThan(2);
+    expect(Math.abs(colHeadBox.width - laneCellBox.width)).toBeLessThan(2);
+
+    // Garante que apenas 1 scrollbar horizontal é usada (.at-kanban) e modal detalhe carrega sob demanda
+    const primeiroCard = page.locator('.at-pedido-card').first();
+    await expect(primeiroCard).toBeVisible();
+    const reqDetalhePromise = page.waitForResponse(
+      (resp) => /\/api\/pedidos\/\d+$/.test(resp.url()) && resp.request().method() === 'GET',
+    );
+    await primeiroCard.getByRole('button', { name: /detalhes/i }).click();
+    const respDetalhe = await reqDetalhePromise;
+    expect(respDetalhe.status()).toBe(200);
+    const detalheJson = await respDetalhe.json();
+    const modalDetalhe = page.getByRole('dialog', { name: new RegExp(`Pedido ${detalheJson.numero_pedido}`) });
+    await expect(modalDetalhe.getByText(/Itens e Especificações de Corte/i)).toBeVisible();
+    await modalDetalhe.getByRole('button', { name: /fechar janela/i }).click();
+    await expect(modalDetalhe).toBeHidden();
+
+    // Catálogos lazy na 1ª abertura de Novo Orçamento e reuso via cache na 2ª
+    let chamadasCatalogosClientes = 0;
+    const contarCatalogos = (req) => {
+      if (req.url().includes('/api/clientes/')) chamadasCatalogosClientes += 1;
+    };
+    page.on('request', contarCatalogos);
+
+    await page.getByRole('button', { name: /novo orçamento/i }).click();
+    const dialogNovo = page.getByRole('dialog', { name: /novo orçamento/i });
+    await expect(dialogNovo.locator('#ped-cliente')).toBeVisible();
+    expect(chamadasCatalogosClientes).toBe(1);
+    await dialogNovo.getByRole('button', { name: /cancelar/i }).click();
+
+    await page.getByRole('button', { name: /novo orçamento/i }).click();
+    await expect(dialogNovo.locator('#ped-cliente')).toBeVisible();
+    expect(chamadasCatalogosClientes).toBe(1);
+    page.off('request', contarCatalogos);
+    await dialogNovo.getByRole('button', { name: /cancelar/i }).click();
+
+    // Verifica que abas da Lista não desmontam na troca de filtro
+    await page.getByRole('button', { name: /^lista$/i }).click();
+    const grupoAbas = page.getByRole('group', { name: /filtrar por status do pedido/i });
+    await expect(grupoAbas).toBeVisible();
+    await grupoAbas.getByRole('button', { name: /^Confirmados/i }).click();
+    await expect(grupoAbas).toBeVisible();
+    expect(token).toBeTruthy();
 
     monitor.assertSemErros();
   });
