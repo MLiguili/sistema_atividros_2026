@@ -20,10 +20,12 @@
 
 .at-calc-result-total__valor {
   font-family: var(--at-font-sans);
-  font-variant-numeric: tabular-nums;
   font-size: var(--at-font-3xl);
   font-weight: 700;
+  line-height: 1.15;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
   color: var(--at-color-text-primary);
 }
 

@@ -54,4 +54,52 @@ describe('PedidoLista', () => {
     await user.click(screen.getByRole('button', { name: /orçamentos \(rascunho\)/i }));
     expect(onChangeFiltroGeral).toHaveBeenCalledWith('rascunho');
   });
+
+  it('abre detalhe ao clicar ou pressionar Enter na linha e evita disparo duplo nos botões internos (#23 item 1)', async () => {
+    const user = userEvent.setup();
+    const onAbrirDetalhe = vi.fn();
+    const onEditarRascunho = vi.fn();
+    const onBaixarPdf = vi.fn();
+
+    const pedidos = [
+      {
+        id: 1,
+        numero_pedido: '202600001',
+        criado_em: '2026-11-26T10:00:00Z',
+        status_geral: 'rascunho',
+        status_producao: 'pendente',
+        status_financeiro: 'sem_pagamento',
+        valor_total: 250,
+        saldo_devedor: 250,
+        cliente: { nome: 'Marina', sobrenome: 'Costa' },
+      },
+    ];
+
+    render(
+      <PedidoLista
+        pedidos={pedidos}
+        filtroGeral=""
+        onChangeFiltroGeral={vi.fn()}
+        onAbrirDetalhe={onAbrirDetalhe}
+        onEditarRascunho={onEditarRascunho}
+        onBaixarPdf={onBaixarPdf}
+      />,
+    );
+
+    const linha = screen.getByRole('row', { name: /abrir detalhes do pedido 202600001/i });
+    await user.click(linha);
+    expect(onAbrirDetalhe).toHaveBeenCalledTimes(1);
+
+    linha.focus();
+    await user.keyboard('{Enter}');
+    expect(onAbrirDetalhe).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole('button', { name: /editar/i }));
+    expect(onEditarRascunho).toHaveBeenCalledTimes(1);
+    expect(onAbrirDetalhe).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole('button', { name: /pdf/i }));
+    expect(onBaixarPdf).toHaveBeenCalledTimes(1);
+    expect(onAbrirDetalhe).toHaveBeenCalledTimes(2);
+  });
 });

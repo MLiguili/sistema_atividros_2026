@@ -22,6 +22,7 @@ import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } fr
  *
  * @param {{
  *   open: boolean,
+ *   recemCriado?: boolean,
  *   onClose: () => void,
  *   pedido: object | null,
  *   onEditarRascunho: (p: object) => void,
@@ -35,6 +36,7 @@ import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } fr
  */
 const PedidoDetalhe = ({
   open,
+  recemCriado = false,
   onClose,
   pedido,
   onEditarRascunho,
@@ -68,6 +70,12 @@ const PedidoDetalhe = ({
     <>
       <Dialog open={open} onClose={onClose} title={`Pedido ${pedido.numero_pedido}`} size="lg">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-4)' }}>
+          {recemCriado && pedido.status_geral === 'rascunho' && (
+            <Callout variant="success">
+              <strong>Orçamento {pedido.numero_pedido} salvo como rascunho.</strong> Você pode baixar o PDF, editar os itens ou clicar em <strong>Confirmar Pedido</strong> para enviá-lo à coluna <em>A Iniciar</em> do Kanban.
+            </Callout>
+          )}
+
           <div className="at-actions">
             <StatusBadge eixo="geral" status={pedido.status_geral} />
             <StatusBadge eixo="producao" status={pedido.status_producao} />
@@ -106,38 +114,96 @@ const PedidoDetalhe = ({
 
           <section className="at-card">
             <h3 style={{ marginBottom: 'var(--at-space-2)' }}>Ações Operacionais</h3>
-            <div className="at-actions">
-              <Button type="button" variant="secondary" size="sm" onClick={() => onBaixarPdf(pedido)}>
-                <FileDown size={14} aria-hidden="true" /> Baixar PDF
-              </Button>
-              <Button type="button" variant="secondary" size="sm" onClick={() => onAbrirPagamento(pedido)}>
-                <CircleDollarSign size={14} aria-hidden="true" /> Pagamentos
-              </Button>
+            <div className="at-detalhe-acoes">
+              <div className="at-detalhe-acoes__topo">
+                <div className="at-detalhe-acoes__primaria">
+                  {pedido.status_geral === 'rascunho' && (
+                    <Button
+                      type="button"
+                      variant="success"
+                      size="sm"
+                      loading={processando}
+                      disabled={processando}
+                      onClick={() => executarMudanca('geral', 'confirmado')}
+                    >
+                      <CheckCircle2 size={14} aria-hidden="true" /> Confirmar Pedido
+                    </Button>
+                  )}
 
-              {pedido.status_geral === 'rascunho' && (
-                <>
-                  <Button type="button" variant="secondary" size="sm" onClick={() => onEditarRascunho(pedido)}>
-                    <Edit3 size={14} aria-hidden="true" /> Editar Rascunho
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    loading={processando}
-                    disabled={processando}
-                    onClick={() => executarMudanca('geral', 'confirmado')}
-                  >
-                    <CheckCircle2 size={14} aria-hidden="true" /> Confirmar Pedido
-                  </Button>
-                </>
-              )}
+                  {pedido.status_geral === 'confirmado' && preProducao && (
+                    <Button type="button" variant="primary" size="sm" onClick={() => onAbrirBaixa(pedido)}>
+                      <Hammer size={14} aria-hidden="true" /> Baixar e Produzir
+                    </Button>
+                  )}
 
-              {pedido.status_geral === 'confirmado' && preProducao && (
-                <>
-                  <Button type="button" variant="primary" size="sm" onClick={() => onAbrirBaixa(pedido)}>
-                    <Hammer size={14} aria-hidden="true" /> Baixar e Produzir
+                  {pedido.status_geral === 'confirmado' && pedido.status_producao === 'em_producao' && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      loading={processando}
+                      disabled={processando}
+                      onClick={() => executarMudanca('producao', 'embalando')}
+                    >
+                      Mover para Embalando
+                    </Button>
+                  )}
+
+                  {pedido.status_geral === 'confirmado' && pedido.status_producao === 'embalando' && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      loading={processando}
+                      disabled={processando}
+                      onClick={() => executarMudanca('producao', 'pronto_entrega')}
+                    >
+                      Pronto para Entrega
+                    </Button>
+                  )}
+
+                  {pedido.status_geral === 'confirmado' && pedido.status_producao === 'pronto_entrega' && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      loading={processando}
+                      disabled={processando}
+                      onClick={() => executarMudanca('geral', 'entregue')}
+                    >
+                      <PackageCheck size={14} aria-hidden="true" /> Marcar Entregue
+                    </Button>
+                  )}
+
+                  {pedido.status_geral === 'entregue' && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={processando}
+                      disabled={processando}
+                      onClick={() => executarMudanca('geral', 'arquivado')}
+                    >
+                      <Archive size={14} aria-hidden="true" /> Arquivar
+                    </Button>
+                  )}
+                </div>
+
+                <div className="at-detalhe-acoes__utilitarios">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => onBaixarPdf(pedido)}>
+                    <FileDown size={14} aria-hidden="true" /> Baixar PDF
                   </Button>
-                  {pedido.status_producao !== 'aguardando_material' && (
+                  <Button type="button" variant="secondary" size="sm" onClick={() => onAbrirPagamento(pedido)}>
+                    <CircleDollarSign size={14} aria-hidden="true" /> Pagamentos
+                  </Button>
+
+                  {pedido.status_geral === 'rascunho' && (
+                    <Button type="button" variant="secondary" size="sm" onClick={() => onEditarRascunho(pedido)}>
+                      <Edit3 size={14} aria-hidden="true" /> Editar Rascunho
+                    </Button>
+                  )}
+
+                  {pedido.status_geral === 'confirmado' && preProducao && pedido.status_producao !== 'aguardando_material' && (
                     <Button
                       type="button"
                       variant="secondary"
@@ -149,7 +215,8 @@ const PedidoDetalhe = ({
                       Aguardando Material
                     </Button>
                   )}
-                  {pedido.status_producao !== 'na_fila' && (
+
+                  {pedido.status_geral === 'confirmado' && preProducao && pedido.status_producao !== 'na_fila' && (
                     <Button
                       type="button"
                       variant="secondary"
@@ -161,81 +228,33 @@ const PedidoDetalhe = ({
                       Enviar p/ Fila
                     </Button>
                   )}
-                </>
-              )}
+                </div>
+              </div>
 
-              {pedido.status_geral === 'confirmado' && pedido.status_producao === 'em_producao' && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  loading={processando}
-                  disabled={processando}
-                  onClick={() => executarMudanca('producao', 'embalando')}
-                >
-                  Mover para Embalando
-                </Button>
-              )}
+              {(['rascunho', 'confirmado'].includes(pedido.status_geral) || podeExcluir) && (
+                <div className="at-detalhe-acoes__perigo">
+                  {['rascunho', 'confirmado'].includes(pedido.status_geral) && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setConfirmCancelar(true)}
+                    >
+                      <Ban size={14} aria-hidden="true" /> Cancelar Pedido
+                    </Button>
+                  )}
 
-              {pedido.status_geral === 'confirmado' && pedido.status_producao === 'embalando' && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  loading={processando}
-                  disabled={processando}
-                  onClick={() => executarMudanca('producao', 'pronto_entrega')}
-                >
-                  Pronto para Entrega
-                </Button>
-              )}
-
-              {pedido.status_geral === 'confirmado' && pedido.status_producao === 'pronto_entrega' && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  loading={processando}
-                  disabled={processando}
-                  onClick={() => executarMudanca('geral', 'entregue')}
-                >
-                  <PackageCheck size={14} aria-hidden="true" /> Marcar Entregue
-                </Button>
-              )}
-
-              {pedido.status_geral === 'entregue' && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  loading={processando}
-                  disabled={processando}
-                  onClick={() => executarMudanca('geral', 'arquivado')}
-                >
-                  <Archive size={14} aria-hidden="true" /> Arquivar
-                </Button>
-              )}
-
-              {['rascunho', 'confirmado'].includes(pedido.status_geral) && (
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onClick={() => setConfirmCancelar(true)}
-                >
-                  <Ban size={14} aria-hidden="true" /> Cancelar Pedido
-                </Button>
-              )}
-
-              {podeExcluir && (
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onClick={() => setConfirmExcluir(true)}
-                >
-                  <Trash2 size={14} aria-hidden="true" /> Excluir
-                </Button>
+                  {podeExcluir && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setConfirmExcluir(true)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" /> Excluir
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           </section>
@@ -251,11 +270,11 @@ const PedidoDetalhe = ({
                     </strong>
                     <strong className="at-num">{formatarMoeda(item.subtotal)}</strong>
                   </div>
-                  <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)' }}>
+                  <div className="at-muted at-num at-meta-xs">
                     Unit. praticado: {formatarMoeda(item.preco_unitario)} (Sugerido: {formatarMoeda(item.valor_sugerido)})
                   </div>
                   {(item.molduras || []).length > 0 && (
-                    <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)', marginTop: 4 }}>
+                    <div className="at-muted at-num at-meta-xs" style={{ marginTop: 4 }}>
                       {item.molduras.map((m, idx) => (
                         <div key={idx}>
                           Moldura {idx + 1} ({m.codigo_moldura_snapshot}): corte {m.largura_calculada_cm} ×{' '}
@@ -278,7 +297,7 @@ const PedidoDetalhe = ({
                     {ev.eixo}: {ev.status_anterior ? `${ev.status_anterior} → ` : ''}{ev.status_novo}
                   </strong>
                   {ev.observacao && <div className="at-secondary">{ev.observacao}</div>}
-                  <div className="at-muted" style={{ fontSize: 'var(--at-text-xs)' }}>
+                  <div className="at-muted at-meta-xs">
                     {formatarData(ev.criado_em)}
                   </div>
                 </div>

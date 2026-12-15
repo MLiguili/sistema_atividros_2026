@@ -32,6 +32,27 @@ const RotaProtegida = ({ children }) => {
 };
 
 /**
+ * Define a tela inicial de acordo com o viewport no acesso à rota raiz '/':
+ * redireciona para /calculadora apenas no mobile (<= 767px) e mantém o Painel Geral no desktop.
+ *
+ * @returns {JSX.Element} Painel Geral no desktop ou redirecionamento para /calculadora no mobile.
+ */
+export const RotaInicial = () => {
+  const isMobile =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(max-width: 767px)').matches;
+  if (isMobile) {
+    return <Navigate to="/calculadora" replace />;
+  }
+  return (
+    <Layout>
+      <Dashboard />
+    </Layout>
+  );
+};
+
+/**
  * Componente raiz do sistema Atividros configurando provedores, rotas e região de toasts.
  *
  * @returns {JSX.Element} Árvore principal da aplicação.
@@ -43,7 +64,8 @@ function App() {
         <Router>
           <Routes>
             <Route path="/login" element={<Login />} />
-            <Route path="/" element={<RotaProtegida><Layout><Dashboard /></Layout></RotaProtegida>} />
+            <Route path="/" element={<RotaProtegida><RotaInicial /></RotaProtegida>} />
+            <Route path="/dashboard" element={<RotaProtegida><Layout><Dashboard /></Layout></RotaProtegida>} />
             <Route path="/estoque" element={<RotaProtegida><Layout><Estoque /></Layout></RotaProtegida>} />
             <Route path="/precos" element={<RotaProtegida><Layout><TabelasPreco /></Layout></RotaProtegida>} />
             <Route path="/clientes" element={<RotaProtegida><Layout><Clientes /></Layout></RotaProtegida>} />

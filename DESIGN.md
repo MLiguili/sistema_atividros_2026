@@ -16,18 +16,20 @@ Arquivos modulares importados em ordem determinística via `frontend/src/main.js
 ## 3. Paleta e Contraste
 
 - **Fundos:** Canvas `#F8FAFB` (`--at-color-bg-canvas`), Superfícies/Cards `#FFFFFF` (`--at-color-bg-surface`), Subtile `#EEF8F9` (`--at-color-bg-subtle`), Destaque Azul-Gelo `#DCF0F2` (`--at-color-bg-ice`).
-- **Tinta e Bordas:** Primário Carvão `#1F2426`, Secundário `#475257`, Muted `#59656B`, Borda sutil `#E2ECEE`, Borda forte `#C5D5D9`, Foco Azul Celeste `#76A5C5`.
+- **Tinta e Bordas:** Primário Carvão `#1F2426`, Secundário `#475257`, Muted `#59656B`, Borda sutil `#E2ECEE`, Borda forte `#C5D5D9`, Foco Azul Profundo `#235375` (`--at-brand-sky-text`, contraste `8,19:1` sobre `#FFFFFF` conforme WCAG 2.1 AA 1.4.11).
 - **Assinatura das 6 Molduras:** Bronze `#8E734B`, Champagne `#B5A385`, Dourado `#C88A36`, Lilás `#8C6DA8`, Azul Celeste `#76A5C5`.
 - **Ação Primária:** Pill sólido Carvão `#1F2426` com texto branco `#FFFFFF`.
+- **Ação Positiva (Confirmação):** Pill sólido Verde Floresta `#166534` (`--at-color-action-success-bg`, hover `#14532D`) com texto branco `#FFFFFF` (contraste `7,13:1` / `9,11:1`, WCAG AAA), reservado para `.at-btn--success` (`Confirmar Pedido`).
 
 ## 4. Tipografia
 
 - **Marca (`LogoAtividros`):** `Dancing Script` (`--at-font-script`).
-- **Títulos (`h1`, `h2` e total calculado):** `Playfair Display` (`--at-font-serif`), com `text-wrap: balance` e tracking `-0.02em`.
-- **Interface e Dados:** `Plus Jakarta Sans` (`--at-font-sans`) e numerais tabulares `.at-num` (`tabular-nums`).
+- **Títulos (`h1`, `h2`):** `Playfair Display` (`--at-font-serif`), com `text-wrap: balance` e tracking `-0.02em`.
+- **Interface, Dados e Total Calculado:** `Plus Jakarta Sans` (`--at-font-sans`) e numerais tabulares `.at-num` (`tabular-nums`), incluindo `.at-calc-result-total__valor` na Calculadora (Issue `#25`) para leitura numérica instantânea.
 
 ## 5. Componentes Assinatura e Acessibilidade
 
 - **Motif Circular de KPI (`StatCard`):** Container `#DCF0F2` com círculo interno `#FFFFFF` e ícone em traço fino (`lucide-react`).
-- **Máquina de Estados em 3 Eixos (`StatusBadge`):** Distinção visual simultânea por cor acessível, ícone e estilo de borda (tracejada em rascunho/pendente/parcial, pontilhada em aguardando material/arquivado/estornado, sólida nos demais estados).
+- **Máquina de Estados em 3 Eixos (`StatusBadge`):** Distinção visual simultânea por cor acessível, ícone e estilo de borda (tracejada em rascunho/pendente/parcial, pontilhada em aguardando material/arquivado/estornado, sólida nos demais estados). O valor `status_producao = pendente` adota o rótulo visual canônico **A Iniciar** no Kanban e no `StatusBadge`.
 - **Alvos Táteis e Modais:** Botões principais e steppers de Baixa Assistida com altura mínima `44px`; diálogos nativos HTML5 `<dialog>` com `ConfirmDialog` iniciando o foco no botão **Cancelar**.
+- **Padrões Responsivos da Onda 2:** `.at-segmented` em grade simétrica de 2 colunas no mobile (`<= 767px`, altura mínima `44px`); Lista de Pedidos convertida em cards clicáveis no mobile sem scroll horizontal; e ações operacionais de `PedidoDetalhe` organizadas em 3 zonas (ação principal, utilitários e ações destrutivas).

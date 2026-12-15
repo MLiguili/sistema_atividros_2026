@@ -15,7 +15,7 @@ const FILTROS_GERAL = [
 ];
 
 /**
- * Visão tabular de todos os pedidos com filtro por status geral e ações rápidas.
+ * Visão tabular (e cards responsivos no mobile) de todos os pedidos com filtro por status geral e linhas clicáveis.
  *
  * @param {{
  *   pedidos: Array<object>,
@@ -41,10 +41,11 @@ const PedidoLista = ({
     {
       key: 'numero',
       header: 'Pedido',
+      cellClassName: 'at-pedido-col--numero',
       render: (row) => (
         <div>
           <strong className="at-num">{row.numero_pedido}</strong>
-          <div className="at-muted" style={{ fontSize: 'var(--at-text-xs)' }}>
+          <div className="at-muted at-meta-xs">
             {formatarData(row.criado_em)}
           </div>
         </div>
@@ -53,11 +54,12 @@ const PedidoLista = ({
     {
       key: 'cliente',
       header: 'Cliente',
+      cellClassName: 'at-pedido-col--cliente',
       render: (row) => (
         <div>
           <div>{formatarNomeCliente(row.cliente, row.cliente_id)}</div>
           {row.prazo_entrega && (
-            <div className="at-muted" style={{ fontSize: 'var(--at-text-xs)' }}>
+            <div className="at-muted at-meta-xs">
               Prazo: {formatarData(row.prazo_entrega)}
             </div>
           )}
@@ -67,6 +69,7 @@ const PedidoLista = ({
     {
       key: 'status',
       header: 'Status (3 Eixos)',
+      cellClassName: 'at-pedido-col--status',
       render: (row) => (
         <div className="at-actions">
           <StatusBadge eixo="geral" status={row.status_geral} />
@@ -79,10 +82,11 @@ const PedidoLista = ({
       key: 'valores',
       header: 'Total / Saldo',
       numeric: true,
+      cellClassName: 'at-pedido-col--valores',
       render: (row) => (
         <div>
           <strong className="at-num">{formatarMoeda(row.valor_total)}</strong>
-          <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)' }}>
+          <div className="at-muted at-num at-meta-xs">
             Devedor: {formatarMoeda(row.saldo_devedor)}
           </div>
         </div>
@@ -91,17 +95,40 @@ const PedidoLista = ({
     {
       key: 'acoes',
       header: 'Ações',
+      cellClassName: 'at-pedido-col--acoes',
       render: (row) => (
         <div className="at-actions" style={{ justifyContent: 'flex-end' }}>
-          <Button variant="ghost" size="sm" onClick={() => onAbrirDetalhe(row)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAbrirDetalhe(row);
+            }}
+          >
             <Eye size={14} aria-hidden="true" /> Detalhes
           </Button>
           {row.status_geral === 'rascunho' && (
-            <Button variant="secondary" size="sm" onClick={() => onEditarRascunho(row)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditarRascunho(row);
+              }}
+            >
               <Edit3 size={14} aria-hidden="true" /> Editar
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={() => onBaixarPdf(row)} title="Baixar PDF">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onBaixarPdf(row);
+            }}
+            title="Baixar PDF"
+          >
             <FileDown size={14} aria-hidden="true" /> PDF
           </Button>
         </div>
@@ -111,7 +138,7 @@ const PedidoLista = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-3)' }}>
-      <div className="at-actions" role="group" aria-label="Filtrar por status do pedido">
+      <div className="at-tabs at-pedido-filtros" role="group" aria-label="Filtrar por status do pedido">
         {FILTROS_GERAL.map((f) => (
           <button
             key={f.key || 'todos'}
@@ -125,8 +152,11 @@ const PedidoLista = ({
       </div>
 
       <DataTable
+        className="at-table-wrap--cards-mobile"
         columns={columns}
         data={filtrados}
+        onRowClick={onAbrirDetalhe}
+        rowAriaLabel={(row) => `Abrir detalhes do pedido ${row.numero_pedido}`}
         emptyTitle="Nenhum pedido encontrado"
         emptyDescription="Ajuste o filtro ou crie um novo orçamento/pedido."
       />

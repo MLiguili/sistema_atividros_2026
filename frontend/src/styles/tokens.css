@@ -32,6 +32,7 @@
 
   /* Estados Semânticos Light Mode (Contraste WCAG AA >= 4.5:1) */
   --at-prim-green-800:  #14532D;
+  --at-prim-green-700:  #166534;
   --at-prim-green-100:  #DCFCE7;
   --at-prim-green-600:  #16A34A;
   --at-prim-amber-800:  #854D0E;
@@ -64,13 +65,16 @@
 
   --at-color-border-subtle: var(--at-prim-border-1);
   --at-color-border-strong: var(--at-prim-border-2);
-  --at-color-border-focus:  var(--at-brand-sky);
+  --at-color-border-focus:  var(--at-brand-sky-text);
 
   --at-color-action-primary-bg:       var(--at-prim-charcoal);
   --at-color-action-primary-fg:       var(--at-prim-white);
   --at-color-action-primary-hover-bg: var(--at-prim-charcoal-2);
   --at-color-action-secondary-bg:     var(--at-prim-white);
   --at-color-action-secondary-fg:     var(--at-prim-charcoal);
+  --at-color-action-success-bg:       var(--at-prim-green-700);
+  --at-color-action-success-fg:       var(--at-prim-white);
+  --at-color-action-success-hover-bg: var(--at-prim-green-800);
   --at-color-action-danger-bg:        var(--at-prim-red-600);
   --at-color-action-danger-fg:        var(--at-prim-white);
 

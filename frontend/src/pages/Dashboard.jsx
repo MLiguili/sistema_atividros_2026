@@ -168,16 +168,21 @@ const Dashboard = () => {
               {alertas.molduras_criticas.map((m) => (
                 <div
                   key={`m-${m.id}`}
-                  className={`at-baixa-row ${m.quantidade < 0 ? 'at-baixa-row--ruptura' : ''}`.trim()}
+                  className={`at-alerta-estoque-row ${m.quantidade < 0 ? 'at-alerta-estoque-row--ruptura' : ''}`.trim()}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--at-space-2)' }}>
-                    <AlertTriangle size={16} aria-hidden="true" />
-                    <div>
-                      <strong>Moldura {m.codigo}</strong> <span className="at-muted">({m.cor})</span>
+                  <div className="at-alerta-estoque-row__info">
+                    <AlertTriangle size={16} className="at-alerta-estoque-row__icon" aria-hidden="true" />
+                    <div className="at-alerta-estoque-row__texto">
+                      <div className="at-alerta-estoque-row__titulo">
+                        <strong>
+                          Moldura <span className="at-code-nowrap">{m.codigo}</span>
+                        </strong>
+                        <span className="at-muted">({m.cor})</span>
+                      </div>
                       <p className="at-field__hint at-num">Mínimo: {m.estoque_minimo} barras</p>
                     </div>
                   </div>
-                  <strong className="at-num">
+                  <strong className="at-alerta-estoque-row__qtd at-num">
                     {m.quantidade} {m.quantidade === 1 || m.quantidade === -1 ? 'barra' : 'barras'}
                   </strong>
                 </div>
@@ -186,36 +191,40 @@ const Dashboard = () => {
               {alertas.vidros_criticos.map((v) => (
                 <div
                   key={`v-${v.id}`}
-                  className={`at-baixa-row ${Number(v.area_disponivel_m2) < 0 ? 'at-baixa-row--ruptura' : ''}`.trim()}
+                  className={`at-alerta-estoque-row ${Number(v.area_disponivel_m2) < 0 ? 'at-alerta-estoque-row--ruptura' : ''}`.trim()}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--at-space-2)' }}>
-                    <AlertTriangle size={16} aria-hidden="true" />
-                    <div>
-                      <strong>
-                        Vidro {v.tipo} {v.espessura}mm
-                      </strong>
+                  <div className="at-alerta-estoque-row__info">
+                    <AlertTriangle size={16} className="at-alerta-estoque-row__icon" aria-hidden="true" />
+                    <div className="at-alerta-estoque-row__texto">
+                      <div className="at-alerta-estoque-row__titulo">
+                        <strong>
+                          Vidro {v.tipo} {v.espessura}mm
+                        </strong>
+                      </div>
                       <p className="at-field__hint at-num">Mínimo: {formatarAreaM2(v.estoque_minimo_m2)}</p>
                     </div>
                   </div>
-                  <strong className="at-num">{formatarAreaM2(v.area_disponivel_m2)}</strong>
+                  <strong className="at-alerta-estoque-row__qtd at-num">{formatarAreaM2(v.area_disponivel_m2)}</strong>
                 </div>
               ))}
 
               {alertas.fundos_criticos.map((f) => (
                 <div
                   key={`f-${f.id}`}
-                  className={`at-baixa-row ${Number(f.area_disponivel_m2) < 0 ? 'at-baixa-row--ruptura' : ''}`.trim()}
+                  className={`at-alerta-estoque-row ${Number(f.area_disponivel_m2) < 0 ? 'at-alerta-estoque-row--ruptura' : ''}`.trim()}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--at-space-2)' }}>
-                    <AlertTriangle size={16} aria-hidden="true" />
-                    <div>
-                      <strong>
-                        Fundo {f.tipo} {f.espessura}mm
-                      </strong>
+                  <div className="at-alerta-estoque-row__info">
+                    <AlertTriangle size={16} className="at-alerta-estoque-row__icon" aria-hidden="true" />
+                    <div className="at-alerta-estoque-row__texto">
+                      <div className="at-alerta-estoque-row__titulo">
+                        <strong>
+                          Fundo {f.tipo} {f.espessura}mm
+                        </strong>
+                      </div>
                       <p className="at-field__hint at-num">Mínimo: {formatarAreaM2(f.estoque_minimo_m2)}</p>
                     </div>
                   </div>
-                  <strong className="at-num">{formatarAreaM2(f.area_disponivel_m2)}</strong>
+                  <strong className="at-alerta-estoque-row__qtd at-num">{formatarAreaM2(f.area_disponivel_m2)}</strong>
                 </div>
               ))}
             </div>

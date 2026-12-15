@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Calculator,
@@ -16,22 +16,27 @@ import Button from './ui/Button';
 import LogoAtividros from './ui/LogoAtividros';
 
 /**
- * Item de navegação lateral com fechamento automático do drawer mobile.
+ * Item de navegação lateral com fechamento automático do drawer mobile e suporte a rotas equivalentes.
  *
- * @param {{ to: string, icon: React.ReactNode, label: string, onSelect: () => void }} props Propriedades.
+ * @param {{ to: string, matchPaths?: string[], icon: React.ReactNode, label: string, onSelect: () => void }} props Propriedades.
  * @returns {JSX.Element} Link de navegação.
  */
-const NavItem = ({ to, icon, label, onSelect }) => (
-  <NavLink
-    to={to}
-    end={to === '/'}
-    onClick={onSelect}
-    className={({ isActive }) => `at-nav-link ${isActive ? 'active' : ''}`.trim()}
-  >
-    {icon}
-    <span>{label}</span>
-  </NavLink>
-);
+const NavItem = ({ to, matchPaths = null, icon, label, onSelect }) => {
+  const { pathname } = useLocation();
+  const rotaEquivalenteAtiva = Array.isArray(matchPaths) && matchPaths.includes(pathname);
+
+  return (
+    <NavLink
+      to={to}
+      end={to === '/'}
+      onClick={onSelect}
+      className={({ isActive }) => `at-nav-link ${isActive || rotaEquivalenteAtiva ? 'active' : ''}`.trim()}
+    >
+      {icon}
+      <span>{label}</span>
+    </NavLink>
+  );
+};
 
 /**
  * Shell principal do aplicativo com navegação lateral responsiva (Balcão + Oficina).
@@ -42,7 +47,12 @@ const NavItem = ({ to, icon, label, onSelect }) => (
 const Layout = ({ children }) => {
   const { usuario, logout } = useAutenticacao();
   const navegar = useNavigate();
+  const { pathname } = useLocation();
   const [menuAberto, setMenuAberto] = useState(false);
+
+  useEffect(() => {
+    setMenuAberto(false);
+  }, [pathname]);
 
   useEffect(() => {
     const aoPressionarEsc = (evento) => {
@@ -50,6 +60,18 @@ const Layout = ({ children }) => {
     };
     window.addEventListener('keydown', aoPressionarEsc);
     return () => window.removeEventListener('keydown', aoPressionarEsc);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mediaQuery = window.matchMedia('(min-width: 1024px)');
+    const aoCruzarBreakpoint = () => setMenuAberto(false);
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', aoCruzarBreakpoint);
+      return () => mediaQuery.removeEventListener('change', aoCruzarBreakpoint);
+    }
+    mediaQuery.addListener(aoCruzarBreakpoint);
+    return () => mediaQuery.removeListener(aoCruzarBreakpoint);
   }, []);
 
   const handleLogout = () => {
@@ -78,10 +100,24 @@ const Layout = ({ children }) => {
       <aside id="at-sidebar-nav" className={`at-sidebar ${menuAberto ? 'at-sidebar--open' : ''}`.trim()}>
         <div className="at-sidebar__header">
           <LogoAtividros subtitle="Molduras & Vidros" />
+          <Button
+            variant="icon"
+            className="at-sidebar__close"
+            onClick={() => setMenuAberto(false)}
+            aria-label="Fechar menu"
+          >
+            <X size={20} aria-hidden="true" />
+          </Button>
         </div>
 
         <nav className="at-sidebar__nav" aria-label="Menu principal">
-          <NavItem to="/" icon={<LayoutDashboard size={18} aria-hidden="true" />} label="Dashboard" onSelect={() => setMenuAberto(false)} />
+          <NavItem
+            to="/dashboard"
+            matchPaths={['/', '/dashboard']}
+            icon={<LayoutDashboard size={18} aria-hidden="true" />}
+            label="Painel Geral"
+            onSelect={() => setMenuAberto(false)}
+          />
           <NavItem to="/pedidos" icon={<ShoppingCart size={18} aria-hidden="true" />} label="Pedidos" onSelect={() => setMenuAberto(false)} />
           <NavItem to="/calculadora" icon={<Calculator size={18} aria-hidden="true" />} label="Calculadora" onSelect={() => setMenuAberto(false)} />
           <NavItem to="/estoque" icon={<Box size={18} aria-hidden="true" />} label="Estoque" onSelect={() => setMenuAberto(false)} />

@@ -224,7 +224,7 @@ const Estoque = () => {
 
   const colunasPorAba = {
     molduras: [
-      { key: 'codigo', header: 'Código', render: (r) => <strong className="at-mono">{r.codigo}</strong> },
+      { key: 'codigo', header: 'Código', render: (r) => <strong className="at-mono at-code-nowrap">{r.codigo}</strong> },
       { key: 'cor', header: 'Cor' },
       { key: 'barra', header: 'Barra / Largura', numeric: true, render: (r) => `${r.tamanho_barra}m · ${r.largura_barra}cm` },
       { key: 'preco_custo', header: 'Custo (R$/m)', numeric: true, render: (r) => `${formatarMoeda(r.preco_custo)}/m` },

@@ -193,7 +193,7 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
                       <strong>
                         {m.codigo} — {m.cor}
                       </strong>
-                      <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)' }}>
+                      <div className="at-muted at-num at-meta-xs">
                         Sugerido: {m.barras_sugeridas} bar. · Atual: {m.estoque_atual_barras} · Saldo pós-baixa:{' '}
                         <strong>{m.saldo_projetado_live} bar.</strong>
                       </div>
@@ -239,7 +239,7 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
                   <div key={v.id} className={`at-baixa-row ${v.em_ruptura ? 'at-baixa-row--ruptura' : ''}`}>
                     <div>
                       <strong>{v.descricao}</strong>
-                      <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)' }}>
+                      <div className="at-muted at-num at-meta-xs">
                         Baixar: {formatarAreaM2(v.area_a_baixar_m2)} · Disponível: {formatarAreaM2(v.area_disponivel_m2)}
                       </div>
                     </div>
@@ -258,7 +258,7 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
                   <div key={f.id} className={`at-baixa-row ${f.em_ruptura ? 'at-baixa-row--ruptura' : ''}`}>
                     <div>
                       <strong>{f.descricao}</strong>
-                      <div className="at-muted at-num" style={{ fontSize: 'var(--at-text-xs)' }}>
+                      <div className="at-muted at-num at-meta-xs">
                         Baixar: {formatarAreaM2(f.area_a_baixar_m2)} · Disponível: {formatarAreaM2(f.area_disponivel_m2)}
                       </div>
                     </div>

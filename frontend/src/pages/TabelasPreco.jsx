@@ -147,7 +147,13 @@ const TabelasPreco = () => {
         await api.post(endpointBase, payload);
       }
 
-      notificar(aba === 'moldura' ? 'Moldura atualizada com sucesso.' : 'Tabela de preço atualizada com sucesso.');
+      notificar(
+        aba === 'moldura'
+          ? 'Moldura atualizada com sucesso.'
+          : editando
+            ? 'Material atualizado com sucesso.'
+            : 'Material cadastrado com sucesso.',
+      );
       setModalAberto(false);
       carregar();
     } catch (err) {
@@ -162,7 +168,7 @@ const TabelasPreco = () => {
     setSalvando(true);
     try {
       await api.delete(`${endpointBase}/${excluirAlvo.id}`);
-      notificar(aba === 'moldura' ? 'Moldura removida.' : 'Faixa de preço removida.');
+      notificar(aba === 'moldura' ? 'Moldura removida.' : 'Material removido.');
       setExcluirAlvo(null);
       carregar();
     } catch (err) {
@@ -191,7 +197,7 @@ const TabelasPreco = () => {
   const colunas =
     aba === 'moldura'
       ? [
-          { key: 'codigo', header: 'Código' },
+          { key: 'codigo', header: 'Código', render: (r) => <strong className="at-mono at-code-nowrap">{r.codigo}</strong> },
           {
             key: 'cor',
             header: 'Cor / Marca',
@@ -256,7 +262,7 @@ const TabelasPreco = () => {
         <div className="at-page-header__actions">
           <Button variant="primary" onClick={abrirCriar}>
             <Plus size={18} aria-hidden="true" />
-            <span>{aba === 'moldura' ? 'Nova Moldura' : 'Nova Faixa'}</span>
+            <span>{aba === 'moldura' ? 'Nova Moldura' : 'Novo Material'}</span>
           </Button>
         </div>
       </header>
@@ -272,7 +278,7 @@ const TabelasPreco = () => {
           <DataTable
             columns={colunas}
             data={itens}
-            emptyTitle={aba === 'moldura' ? 'Nenhuma moldura cadastrada' : 'Nenhuma faixa cadastrada'}
+            emptyTitle={aba === 'moldura' ? 'Nenhuma moldura cadastrada' : 'Nenhum material cadastrado'}
             emptyDescription={
               aba === 'moldura'
                 ? 'Cadastre molduras para habilitar seleção e cálculo linear na Calculadora.'
@@ -280,7 +286,7 @@ const TabelasPreco = () => {
             }
             emptyAction={
               <Button variant="primary" onClick={abrirCriar}>
-                {aba === 'moldura' ? 'Cadastrar Moldura' : 'Cadastrar Preço'}
+                {aba === 'moldura' ? 'Cadastrar Moldura' : 'Cadastrar Material'}
               </Button>
             }
           />
@@ -297,8 +303,8 @@ const TabelasPreco = () => {
               ? `Editar Moldura ${editando.codigo}`
               : 'Nova Moldura'
             : editando
-              ? 'Editar Faixa de Preço'
-              : 'Nova Faixa de Preço'
+              ? 'Editar Material'
+              : 'Novo Material'
         }
         footer={
           <>
@@ -487,13 +493,13 @@ const TabelasPreco = () => {
         onClose={() => setExcluirAlvo(null)}
         onConfirm={handleExcluir}
         title="Confirmar exclusão"
-        confirmLabel={aba === 'moldura' ? 'Excluir moldura' : 'Excluir faixa'}
+        confirmLabel={aba === 'moldura' ? 'Excluir moldura' : 'Excluir material'}
         loading={salvando}
       >
         <p>
           {aba === 'moldura'
             ? 'Deseja remover esta moldura? Caso esteja vinculada a pedidos existentes, a exclusão será bloqueada.'
-            : 'Deseja remover esta faixa de preço? Essa ação não altera pedidos já gravados.'}
+            : 'Deseja remover este material da tabela de preços? Essa ação não altera pedidos já gravados.'}
         </p>
       </ConfirmDialog>
     </div>

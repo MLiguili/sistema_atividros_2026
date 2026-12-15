@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react';
  * Botão padronizado do Design System Atividros.
  *
  * @param {{
- *   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'icon',
+ *   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'icon',
  *   size?: 'md' | 'sm',
  *   loading?: boolean,
  *   className?: string,
