@@ -7,9 +7,9 @@ import {
   carregarBaseOperacaoComCache,
   possuiBaseOperacaoEmCache,
 } from '../services/baseOperacaoPedidosCache';
+import { buscarTodosPedidosConfirmados } from '../services/pedidosKanbanService';
 
 const LIMITE_LISTA = 20;
-const LIMITE_KANBAN = 200;
 
 const CONTADORES_VAZIOS = {
   todos: 0,
@@ -175,60 +175,17 @@ export function usePedidosOperacao() {
       setErro('');
       try {
         if (visao === 'kanban') {
-          const resp = await api.get('/pedidos/paginado', {
-            params: {
-              status_geral: 'confirmado',
-              limit: LIMITE_KANBAN,
-              offset: 0,
-              ...(termoUrl ? { q: termoUrl } : {}),
-            },
+          const resultado = await buscarTodosPedidosConfirmados({
+            q: termoUrl,
+            deveContinuar: () => ativo && idReq === requisicaoAtualRef.current,
           });
-          if (!ativo || idReq !== requisicaoAtualRef.current) return;
+          if (!resultado || !ativo || idReq !== requisicaoAtualRef.current) return;
 
-          const dados = resp.data;
-          if (Array.isArray(dados)) {
-            const listaConfirmados = dados.filter((p) => p.status_geral === 'confirmado');
-            setPedidos(listaConfirmados);
-            setContadoresGeral({
-              ...CONTADORES_VAZIOS,
-              confirmado: listaConfirmados.length,
-              rascunho: dados.filter((p) => p.status_geral === 'rascunho').length,
-              todos: dados.length,
-            });
-            setTotalLista(dados.length);
-            setTemMais(false);
-          } else {
-            let itensAcumulados = Array.isArray(dados?.itens) ? [...dados.itens] : [];
-            let temMaisPagina = Boolean(dados?.tem_mais);
-            let offsetAtual = itensAcumulados.length;
-
-            // Guarda contra truncamento caso a oficina ultrapasse 200 pedidos confirmados simultâneos
-            while (temMaisPagina && offsetAtual > 0) {
-              const respExtra = await api.get('/pedidos/paginado', {
-                params: {
-                  status_geral: 'confirmado',
-                  limit: LIMITE_KANBAN,
-                  offset: offsetAtual,
-                  ...(termoUrl ? { q: termoUrl } : {}),
-                },
-              });
-              if (!ativo || idReq !== requisicaoAtualRef.current) return;
-              const dadosExtra = respExtra.data || {};
-              const lote = Array.isArray(dadosExtra.itens) ? dadosExtra.itens : [];
-              if (lote.length === 0) break;
-
-              const idsAtuais = new Set(itensAcumulados.map((p) => p.id));
-              itensAcumulados = [...itensAcumulados, ...lote.filter((p) => !idsAtuais.has(p.id))];
-              temMaisPagina = Boolean(dadosExtra.tem_mais);
-              offsetAtual += lote.length;
-            }
-
-            setPedidos(itensAcumulados);
-            const contadoresResp = dados?.contadores_geral || CONTADORES_VAZIOS;
-            setContadoresGeral(contadoresResp);
-            setTotalLista(contadoresResp.todos ?? itensAcumulados.length);
-            setTemMais(false);
-          }
+          setPedidos(resultado.itens);
+          const contadoresResp = resultado.contadoresGeral || CONTADORES_VAZIOS;
+          setContadoresGeral(contadoresResp);
+          setTotalLista(contadoresResp.todos ?? resultado.itens.length);
+          setTemMais(false);
         } else {
           const resp = await api.get('/pedidos/paginado', {
             params: {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Columns3, List, Plus } from 'lucide-react';
+import { Columns3, List, Plus, Tv } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Callout from '../components/ui/Callout';
 import BarraBuscaPedidos from '../components/pedidos/BarraBuscaPedidos';
@@ -88,6 +88,15 @@ const Pedidos = () => {
               <List size={15} aria-hidden="true" /> Lista
             </button>
           </div>
+          <a
+            href="/pedidos/tv"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="at-btn at-btn--secondary"
+          >
+            <Tv size={16} aria-hidden="true" />
+            <span>Modo TV</span>
+          </a>
           <Button variant="primary" onClick={abrirNovoOrcamento}>
             <Plus size={16} aria-hidden="true" /> Novo Orçamento
           </Button>

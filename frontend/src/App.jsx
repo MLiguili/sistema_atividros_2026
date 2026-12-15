@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ProvedorAutenticacao, useAutenticacao } from './context/ContextoAutenticacao';
 import { ProvedorToast } from './context/ContextoToast';
 import ToastRegion from './components/ui/ToastRegion';
@@ -10,16 +10,19 @@ import Estoque from './pages/Estoque';
 import TabelasPreco from './pages/TabelasPreco';
 import Clientes from './pages/Clientes';
 import Pedidos from './pages/Pedidos';
+import PedidosTv from './pages/PedidosTv';
 import Calculadora from './pages/Calculadora';
 
 /**
- * Protege rotas autenticadas redirecionando visitantes não logados para /login.
+ * Protege rotas autenticadas redirecionando visitantes não logados para /login,
+ * preservando o caminho de origem via `?redirect=` quando aplicável.
  *
  * @param {{ children: React.ReactNode }} props Conteúdo protegido.
  * @returns {JSX.Element} Conteúdo autenticado ou redirecionamento.
  */
 const RotaProtegida = ({ children }) => {
   const { usuario, carregando } = useAutenticacao();
+  const location = useLocation();
   if (carregando) {
     return (
       <div className="at-state" role="status">
@@ -27,7 +30,18 @@ const RotaProtegida = ({ children }) => {
       </div>
     );
   }
-  if (!usuario) return <Navigate to="/login" replace />;
+  if (!usuario) {
+    const destinoAtual = `${location.pathname}${location.search || ''}`;
+    const alvoLogin =
+      destinoAtual &&
+      destinoAtual !== '/' &&
+      destinoAtual.startsWith('/') &&
+      !destinoAtual.startsWith('//') &&
+      !destinoAtual.startsWith('/login')
+        ? `/login?redirect=${encodeURIComponent(destinoAtual)}`
+        : '/login';
+    return <Navigate to={alvoLogin} replace />;
+  }
   return children;
 };
 
@@ -70,6 +84,7 @@ function App() {
             <Route path="/precos" element={<RotaProtegida><Layout><TabelasPreco /></Layout></RotaProtegida>} />
             <Route path="/clientes" element={<RotaProtegida><Layout><Clientes /></Layout></RotaProtegida>} />
             <Route path="/pedidos" element={<RotaProtegida><Layout><Pedidos /></Layout></RotaProtegida>} />
+            <Route path="/pedidos/tv" element={<RotaProtegida><PedidosTv /></RotaProtegida>} />
             <Route path="/calculadora" element={<RotaProtegida><Layout><Calculadora /></Layout></RotaProtegida>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -8,9 +8,23 @@ import Callout from '../components/ui/Callout';
 import LogoAtividros from '../components/ui/LogoAtividros';
 
 /**
+ * Valida e retorna um destino interno seguro a partir do parâmetro `?redirect=` da URL.
+ *
+ * @param {string | null} valor Parâmetro bruto de redirecionamento.
+ * @returns {string} Caminho interno seguro ou `'/'` como fallback.
+ */
+function obterDestinoPosLogin(valor) {
+  if (!valor || typeof valor !== 'string') return '/';
+  if (!valor.startsWith('/') || valor.startsWith('//') || valor.startsWith('/login')) {
+    return '/';
+  }
+  return valor;
+}
+
+/**
  * Página de autenticação do sistema Atividros com estado controlado e feedback acessível.
  *
- * @returns {JSX.Element} Formulário de login ou redirecionamento para o Dashboard.
+ * @returns {JSX.Element} Formulário de login ou redirecionamento pós-login.
  */
 const Login = () => {
   const { usuario, login } = useAutenticacao();
@@ -23,9 +37,10 @@ const Login = () => {
   const [enviando, setEnviando] = useState(false);
 
   const sessaoExpirada = searchParams.get('sessao') === 'expirada';
+  const destinoRedirect = obterDestinoPosLogin(searchParams.get('redirect'));
 
   if (usuario) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={destinoRedirect} replace />;
   }
 
   /**
@@ -47,7 +62,7 @@ const Login = () => {
     setEnviando(true);
     try {
       await login(usuarioLimpo, senha);
-      navigate('/', { replace: true });
+      navigate(destinoRedirect, { replace: true });
     } catch (err) {
       if (err.response?.status === 401) {
         setErro('Usuário ou senha inválidos.');

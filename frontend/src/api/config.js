@@ -28,7 +28,17 @@ api.interceptors.response.use(
       window.dispatchEvent(new CustomEvent('atividros:sessao-expirada'));
 
       if (window.location.pathname !== '/login') {
-        window.location.assign('/login?sessao=expirada');
+        const destinoAtual = `${window.location.pathname}${window.location.search || ''}`;
+        const params = new URLSearchParams({ sessao: 'expirada' });
+        if (
+          destinoAtual &&
+          destinoAtual !== '/' &&
+          destinoAtual.startsWith('/') &&
+          !destinoAtual.startsWith('//')
+        ) {
+          params.set('redirect', destinoAtual);
+        }
+        window.location.assign(`/login?${params.toString()}`);
       }
     }
     return Promise.reject(error);
