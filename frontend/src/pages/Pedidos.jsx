@@ -65,6 +65,7 @@ const Pedidos = () => {
     notificar,
     sincronizarPedido,
     atualizarAnexosPedido,
+    atualizarPrazos,
     atualizarTempoProducao,
     mudarStatus,
     baixarPdf,
@@ -170,6 +171,7 @@ const Pedidos = () => {
         onMudarStatus={mudarStatus}
         onBaixarPdf={baixarPdf}
         onExcluirPedido={excluirPedido}
+        onAtualizarPrazos={atualizarPrazos}
         onAtualizarTempoProducao={atualizarTempoProducao}
         onAnexosAtualizados={atualizarAnexosPedido}
         onNotificar={notificar}

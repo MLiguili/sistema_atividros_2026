@@ -33,6 +33,7 @@ import ModalPagamento from './ModalPagamento';
  *   onMudarStatus: (p: object, eixo: 'geral' | 'producao', novoStatus: string) => Promise<void>,
  *   onBaixarPdf: (p: object) => Promise<void>,
  *   onExcluirPedido: (p: object) => Promise<void>,
+ *   onAtualizarPrazos?: (p: object, payload: object) => Promise<object>,
  *   onAtualizarTempoProducao?: (p: object, dias: number) => Promise<object>,
  *   onAnexosAtualizados?: (p: object, anexos: Array<object>) => void,
  *   onNotificar?: (msg: string, tipo?: 'success' | 'danger' | 'warning' | 'info') => void,
@@ -75,6 +76,7 @@ const ModaisPedidos = ({
   onMudarStatus,
   onBaixarPdf,
   onExcluirPedido,
+  onAtualizarPrazos,
   onAtualizarTempoProducao,
   onAnexosAtualizados,
   onNotificar,
@@ -118,6 +120,7 @@ const ModaisPedidos = ({
       onMudarStatus={onMudarStatus}
       onBaixarPdf={onBaixarPdf}
       onExcluirPedido={onExcluirPedido}
+      onAtualizarPrazos={onAtualizarPrazos}
       onAtualizarTempoProducao={onAtualizarTempoProducao}
       onAnexosAtualizados={onAnexosAtualizados}
       onNotificar={onNotificar}

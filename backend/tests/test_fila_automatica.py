@@ -231,3 +231,93 @@ async def test_promocao_automatica_idempotente_antilooop_e_limpeza_baixa(
     assert resp_baixa.status_code == 200
     assert resp_baixa.json()["pedido"]["status_producao"] == "em_producao"
     assert resp_baixa.json()["pedido"]["movido_automaticamente_fila"] is False
+
+
+@pytest.mark.asyncio
+async def test_ajuste_prazos_pos_criacao_endpoint(
+    client: AsyncClient,
+    cabecalho_autorizacao: dict,
+    db_session: AsyncSession,
+):
+    """
+    Valida PATCH /pedidos/{id}/prazos para prazo fixo, dias úteis (com auto-promoção), validade e bloqueios.
+    """
+    cliente = Cliente(nome="Prazos", sobrenome="PosCriacao", telefone="11944445555")
+    db_session.add(cliente)
+    await db_session.commit()
+    await db_session.refresh(cliente)
+
+    resp_ped = await client.post(
+        "/pedidos/",
+        headers=cabecalho_autorizacao,
+        json={
+            "cliente_id": cliente.id,
+            "itens": [{"tipo_item": "servico_livre", "descricao": "Instalação", "quantidade": 1, "preco_unitario": 100}],
+        },
+    )
+    assert resp_ped.status_code == 201
+    ped_id = resp_ped.json()["id"]
+
+    # Em rascunho pode ajustar validade e prazo fixo
+    resp_rasc = await client.patch(
+        f"/pedidos/{ped_id}/prazos",
+        headers=cabecalho_autorizacao,
+        json={"data_validade_orcamento": "2027-02-10", "prazo_entrega": "2027-02-20"},
+    )
+    assert resp_rasc.status_code == 200
+    assert resp_rasc.json()["data_validade_orcamento"] == "2027-02-10"
+    assert resp_rasc.json()["prazo_entrega"] == "2027-02-20"
+
+    # Enviar data fixa + dias úteis retorna 422
+    resp_422 = await client.patch(
+        f"/pedidos/{ped_id}/prazos",
+        headers=cabecalho_autorizacao,
+        json={"prazo_entrega": "2027-02-20", "prazo_entrega_dias_uteis": 3},
+    )
+    assert resp_422.status_code == 422
+
+    # Confirma e remove prazo (prazo_entrega: null)
+    await client.patch(
+        f"/pedidos/{ped_id}/status",
+        headers=cabecalho_autorizacao,
+        json={"eixo": "geral", "novo_status": "confirmado"},
+    )
+    resp_limpar = await client.patch(
+        f"/pedidos/{ped_id}/prazos",
+        headers=cabecalho_autorizacao,
+        json={"prazo_entrega": None},
+    )
+    assert resp_limpar.status_code == 200
+    assert resp_limpar.json()["prazo_entrega"] is None
+
+    # Alterar validade quando já confirmado retorna 400
+    resp_val_conf = await client.patch(
+        f"/pedidos/{ped_id}/prazos",
+        headers=cabecalho_autorizacao,
+        json={"data_validade_orcamento": "2027-03-01"},
+    )
+    assert resp_val_conf.status_code == 400
+
+    # Ajusta prazo via dias úteis (= 2 dias úteis, tempo padrão 3) -> auto-promove para na_fila
+    resp_du = await client.patch(
+        f"/pedidos/{ped_id}/prazos",
+        headers=cabecalho_autorizacao,
+        json={"prazo_entrega_dias_uteis": 2, "tempo_estimado_producao_dias": 3},
+    )
+    assert resp_du.status_code == 200
+    assert resp_du.json()["prazo_entrega"] is not None
+    assert resp_du.json()["status_producao"] == "na_fila"
+    assert resp_du.json()["movido_automaticamente_fila"] is True
+
+    # Avança até entregue -> bloqueia ajuste de prazos (400)
+    await client.patch(f"/pedidos/{ped_id}/status", headers=cabecalho_autorizacao, json={"eixo": "producao", "novo_status": "em_producao"})
+    await client.patch(f"/pedidos/{ped_id}/status", headers=cabecalho_autorizacao, json={"eixo": "producao", "novo_status": "embalando"})
+    await client.patch(f"/pedidos/{ped_id}/status", headers=cabecalho_autorizacao, json={"eixo": "producao", "novo_status": "pronto_entrega"})
+    await client.patch(f"/pedidos/{ped_id}/status", headers=cabecalho_autorizacao, json={"eixo": "geral", "novo_status": "entregue"})
+
+    resp_ent = await client.patch(
+        f"/pedidos/{ped_id}/prazos",
+        headers=cabecalho_autorizacao,
+        json={"tempo_estimado_producao_dias": 5},
+    )
+    assert resp_ent.status_code == 400

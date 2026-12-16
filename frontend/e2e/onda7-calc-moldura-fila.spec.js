@@ -238,7 +238,7 @@ test.describe('Atividros E2E — Onda 7 (#44 Cálculo Interno, #45 Foto Moldura,
     await dialogAmpliar.getByRole('button', { name: /fechar janela/i }).click();
 
     // Ajusta tempo estimado para 10 dias úteis em pedido já confirmado -> promove para Na Fila
-    await dialogDetalhe.getByRole('button', { name: /ajustar tempo/i }).click();
+    await dialogDetalhe.getByRole('button', { name: /ajustar prazos/i }).click();
     const inputTempoDetalhe = dialogDetalhe.getByLabel(
       'Tempo estimado de produção (dias úteis)',
     );
@@ -287,7 +287,7 @@ test.describe('Atividros E2E — Onda 7 (#44 Cálculo Interno, #45 Foto Moldura,
     await expect(dialogDetalhe).toBeVisible();
 
     const boxThumbMob = await btnAmpliarMoldura.boundingBox();
-    const btnAjustarTempo = dialogDetalhe.getByRole('button', { name: /ajustar tempo/i });
+    const btnAjustarTempo = dialogDetalhe.getByRole('button', { name: /ajustar prazos/i });
     const boxAjustarMob = await btnAjustarTempo.boundingBox();
     expect(boxThumbMob?.width ?? 0).toBeGreaterThanOrEqual(44);
     expect(boxThumbMob?.height ?? 0).toBeGreaterThanOrEqual(44);

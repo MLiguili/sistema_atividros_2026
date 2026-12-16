@@ -232,7 +232,7 @@ describe('PedidoDetalhe, ToastRegion top-layer (#20) e Nome Completo (#23 item 4
     expect(screen.getByText(/Produção est\.: 3 dias úteis/i)).toBeInTheDocument();
     expect(screen.getByText(/Entrada na fila: 16\/12\/2026/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /ajustar tempo/i }));
+    await user.click(screen.getByRole('button', { name: /ajustar prazos/i }));
     const inputTempo = screen.getByLabelText('Tempo estimado de produção (dias úteis)');
     await user.clear(inputTempo);
     await user.type(inputTempo, '5');
@@ -277,7 +277,66 @@ describe('PedidoDetalhe, ToastRegion top-layer (#20) e Nome Completo (#23 item 4
       </ProvedorToast>,
     );
 
-    expect(screen.queryByRole('button', { name: /ajustar tempo/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ajustar prazos/i })).not.toBeInTheDocument();
+  });
+
+  it('permite ajustar prazo fixo, dias úteis, validade em rascunho e tempo estimado via onAtualizarPrazos', async () => {
+    const user = userEvent.setup();
+    const onAtualizarPrazos = vi.fn().mockResolvedValue({});
+
+    render(
+      <ProvedorToast>
+        <PedidoDetalhe
+          open
+          onClose={vi.fn()}
+          pedido={{
+            id: 55,
+            cliente_id: 1,
+            numero_pedido: '202600055',
+            status_geral: 'rascunho',
+            status_producao: 'pendente',
+            status_financeiro: 'sem_pagamento',
+            data_validade_orcamento: '2026-12-23',
+            prazo_entrega: null,
+            tempo_estimado_producao_dias: 3,
+            valor_total: 100,
+            saldo_devedor: 100,
+            valor_pago: 0,
+            criado_em: '2026-12-10T10:00:00Z',
+            cliente: { nome: 'Carlos', sobrenome: 'Prazo' },
+            itens: [],
+            pagamentos: [],
+            eventos: [],
+          }}
+          onEditarRascunho={vi.fn()}
+          onAbrirBaixa={vi.fn()}
+          onAbrirPagamento={vi.fn()}
+          onMudarStatus={vi.fn()}
+          onBaixarPdf={vi.fn()}
+          onExcluirPedido={vi.fn()}
+          onAtualizarPrazos={onAtualizarPrazos}
+        />
+        <ToastRegion />
+      </ProvedorToast>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /ajustar prazos/i }));
+    await user.type(screen.getByLabelText('Prazo de entrega (data)'), '2026-12-30');
+    const inputValidade = screen.getByLabelText('Validade do orçamento');
+    await user.clear(inputValidade);
+    await user.type(inputValidade, '2026-12-28');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() =>
+      expect(onAtualizarPrazos).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 55 }),
+        {
+          prazo_entrega: '2026-12-30',
+          data_validade_orcamento: '2026-12-28',
+          tempo_estimado_producao_dias: 3,
+        },
+      ),
+    );
   });
 
   it('exibe Plano de Corte Consolidado do Pedido apenas quando planos_corte_molduras está presente e oculta em pedido histórico (#47)', () => {

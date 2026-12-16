@@ -544,6 +544,25 @@ export function usePedidosOperacao() {
     return resp.data;
   };
 
+  /**
+   * Ajusta prazo de entrega, validade (em rascunho) e tempo estimado pós-criação e sincroniza fila.
+   *
+   * @param {object} pedido Pedido alvo.
+   * @param {object} payloadPrazos Campos de prazo e validade aceitos por PATCH /pedidos/{id}/prazos.
+   * @returns {Promise<object>} Pedido atualizado pelo servidor.
+   */
+  const atualizarPrazos = async (pedido, payloadPrazos) => {
+    const resp = await api.patch(`/pedidos/${pedido.id}/prazos`, payloadPrazos);
+    setDetalheRecemCriado(false);
+    sincronizarPedido(resp.data);
+    notificar(
+      resp.data.status_producao === 'na_fila' && resp.data.movido_automaticamente_fila
+        ? `Prazos atualizados e ${pedido.numero_pedido} movido automaticamente para Na Fila.`
+        : `Prazos de ${pedido.numero_pedido} atualizados.`,
+    );
+    return resp.data;
+  };
+
   const baixarPdf = async (pedido) => {
     try {
       const resp = await api.get(`/pedidos/${pedido.id}/pdf`, { responseType: 'blob' });
@@ -671,6 +690,7 @@ export function usePedidosOperacao() {
     notificar,
     sincronizarPedido,
     atualizarAnexosPedido,
+    atualizarPrazos,
     atualizarTempoProducao,
     mudarStatus,
     baixarPdf,

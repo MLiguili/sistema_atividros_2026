@@ -26,6 +26,7 @@ from app.models.pedido import (
 )
 from app.schemas.calculadora import EntradaCalculoQuadro, EntradaCalculoVidroAvulso, MolduraEntrada
 from app.schemas.pedido import (
+    AtualizarPrazosPedido,
     AtualizarTempoProducaoPedido,
     ConfirmarBaixaEstoque,
     CriarItemPedido,
@@ -623,6 +624,90 @@ async def atualizar_tempo_producao_pedido(
                 ),
             )
         )
+
+    _aplicar_promocao_automatica_se_elegivel(pedido, db)
+    await db.commit()
+    return await carregar_pedido_completo(pedido.id, db)
+
+
+async def atualizar_prazos_pedido(
+    pedido_id: int,
+    dados: AtualizarPrazosPedido,
+    db: AsyncSession,
+) -> Pedido:
+    """
+    Ajusta prazo de entrega, validade de orçamento (rascunho) e/ou tempo estimado pós-criação e reavalia fila.
+    """
+    pedido = await carregar_pedido_completo(pedido_id, db)
+    if pedido.status_geral not in (StatusGeral.rascunho, StatusGeral.confirmado):
+        raise HTTPException(
+            status_code=400,
+            detail="Prazos só podem ser alterados em pedidos em rascunho ou confirmado.",
+        )
+
+    campos = dados.model_fields_set
+    status_prod = pedido.status_producao.value
+    status_geral = pedido.status_geral.value
+
+    if "data_validade_orcamento" in campos and dados.data_validade_orcamento != pedido.data_validade_orcamento:
+        if pedido.status_geral != StatusGeral.rascunho:
+            raise HTTPException(
+                status_code=400,
+                detail="Validade do orçamento só pode ser alterada enquanto o pedido estiver em rascunho.",
+            )
+        ant_val = pedido.data_validade_orcamento.isoformat() if pedido.data_validade_orcamento else "sem validade"
+        novo_val = dados.data_validade_orcamento.isoformat() if dados.data_validade_orcamento else "sem validade"
+        pedido.data_validade_orcamento = dados.data_validade_orcamento
+        db.add(
+            PedidoEvento(
+                pedido_id=pedido.id,
+                eixo=Eixo.geral,
+                status_anterior=status_geral,
+                status_novo=status_geral,
+                observacao=f"Validade do orçamento ajustada de {ant_val} para {novo_val}",
+            )
+        )
+
+    if "prazo_entrega" in campos or "prazo_entrega_dias_uteis" in campos:
+        novo_prazo = resolver_prazo_entrega(
+            dados.prazo_entrega,
+            dados.prazo_entrega_dias_uteis,
+            obter_data_atual_loja(),
+        )
+        if novo_prazo != pedido.prazo_entrega:
+            ant_prazo = pedido.prazo_entrega.isoformat() if pedido.prazo_entrega else "sem prazo"
+            desc_novo_prazo = novo_prazo.isoformat() if novo_prazo else "sem prazo"
+            pedido.prazo_entrega = novo_prazo
+            pedido.fila_automatica_suprimida = False
+            if novo_prazo is None:
+                pedido.movido_automaticamente_fila = False
+            db.add(
+                PedidoEvento(
+                    pedido_id=pedido.id,
+                    eixo=Eixo.producao,
+                    status_anterior=status_prod,
+                    status_novo=status_prod,
+                    observacao=f"Prazo de entrega ajustado de {ant_prazo} para {desc_novo_prazo}",
+                )
+            )
+
+    if "tempo_estimado_producao_dias" in campos and dados.tempo_estimado_producao_dias is not None:
+        anterior_tempo = pedido.tempo_estimado_producao_dias
+        novo_tempo = dados.tempo_estimado_producao_dias
+        if novo_tempo != anterior_tempo:
+            pedido.tempo_estimado_producao_dias = novo_tempo
+            pedido.fila_automatica_suprimida = False
+            db.add(
+                PedidoEvento(
+                    pedido_id=pedido.id,
+                    eixo=Eixo.producao,
+                    status_anterior=status_prod,
+                    status_novo=status_prod,
+                    observacao=(
+                        f"Tempo estimado de produção ajustado de {anterior_tempo} para {novo_tempo} dia(s) útil(eis)"
+                    ),
+                )
+            )
 
     _aplicar_promocao_automatica_se_elegivel(pedido, db)
     await db.commit()

@@ -17,6 +17,7 @@ from app.models.pedido import (
     StatusProducao,
 )
 from app.schemas.pedido import (
+    AtualizarPrazosPedido,
     AtualizarStatusPedido,
     AtualizarTempoProducaoPedido,
     ConfirmarBaixaEstoque,
@@ -40,6 +41,7 @@ from app.services.datas import adicionar_dias_uteis, obter_data_atual_loja
 from app.services.gerador_pdf import gerar_binary_pdf
 from app.services.pedido import (
     atualizar_pedido_rascunho,
+    atualizar_prazos_pedido,
     atualizar_status_pedido,
     atualizar_tempo_producao_pedido,
     carregar_pedido_completo,
@@ -287,6 +289,19 @@ async def atualizar_tempo_producao(
     Ajusta o tempo estimado de produção em dias úteis (rascunho ou confirmado) e reavalia entrada automática em Na Fila.
     """
     return await atualizar_tempo_producao_pedido(pedido_id, obj_in, db)
+
+
+@router.patch("/{pedido_id}/prazos", response_model=RespostaPedido)
+async def atualizar_prazos(
+    pedido_id: int,
+    obj_in: AtualizarPrazosPedido,
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_atual),
+):
+    """
+    Ajusta prazo de entrega (data fixa ou dias úteis), validade (rascunho) e tempo estimado pós-criação.
+    """
+    return await atualizar_prazos_pedido(pedido_id, obj_in, db)
 
 
 @router.delete("/{pedido_id}", status_code=status.HTTP_204_NO_CONTENT)

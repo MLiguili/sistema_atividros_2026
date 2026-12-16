@@ -198,6 +198,28 @@ class AtualizarTempoProducaoPedido(BaseModel):
     tempo_estimado_producao_dias: int = Field(..., ge=0, le=365)
 
 
+class AtualizarPrazosPedido(BaseModel):
+    """
+    Payload para ajuste de prazo de entrega, validade do orçamento (em rascunho) e tempo estimado de produção.
+    """
+
+    prazo_entrega: date | None = None
+    prazo_entrega_dias_uteis: int | None = Field(default=None, ge=1, le=365)
+    data_validade_orcamento: date | None = None
+    tempo_estimado_producao_dias: int | None = Field(default=None, ge=0, le=365)
+
+    @model_validator(mode="after")
+    def validar_prazos(self) -> "AtualizarPrazosPedido":
+        """
+        Impede envio simultâneo de data fixa e dias úteis ou valor nulo explícito para tempo estimado.
+        """
+        if self.prazo_entrega is not None and self.prazo_entrega_dias_uteis is not None:
+            raise ValueError("Informe apenas 'prazo_entrega' ou 'prazo_entrega_dias_uteis', não ambos.")
+        if "tempo_estimado_producao_dias" in self.model_fields_set and self.tempo_estimado_producao_dias is None:
+            raise ValueError("tempo_estimado_producao_dias não pode ser nulo.")
+        return self
+
+
 class CriarPagamentoPedido(BaseModel):
     """
     Payload para registro de lançamento financeiro (sinal, parcela ou quitação).
