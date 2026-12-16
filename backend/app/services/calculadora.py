@@ -273,15 +273,23 @@ async def calcular_quadro(dados: EntradaCalculoQuadro, db: AsyncSession) -> Resu
         codigos_molduras: list[str] = []
         for idx, moldura_obj in enumerate(molduras_db):
             camada = dim_dict["molduras"][idx]
+            if idx == 0:
+                largura_interna = dim_dict["vidro"]["largura"]
+                altura_interna = dim_dict["vidro"]["altura"]
+            else:
+                camada_anterior = dim_dict["molduras"][idx - 1]
+                largura_interna = camada_anterior["largura"]
+                altura_interna = camada_anterior["altura"]
+
             largura_barra = arredondar_2(Decimal(str(moldura_obj.largura_barra)))
             tamanho_barra = arredondar_2(Decimal(str(moldura_obj.tamanho_barra)))
             preco_m = arredondar_2(Decimal(str(moldura_obj.preco_venda)))
 
-            perimetro_seco = calcular_perimetro_m(camada["largura"], camada["altura"])
+            perimetro_interno = calcular_perimetro_m(largura_interna, altura_interna)
             perda_45 = calcular_perda_45_m(largura_barra)
-            metragem_total = arredondar_4(perimetro_seco + perda_45)
-            barras_sug = calcular_barras_sugeridas(metragem_total, dados.quantidade, tamanho_barra)
-            subtotal_m = arredondar_2(metragem_total * preco_m)
+            metragem_consumo = arredondar_4(perimetro_interno + perda_45)
+            barras_sug = calcular_barras_sugeridas(metragem_consumo, dados.quantidade, tamanho_barra)
+            subtotal_m = arredondar_2(perimetro_interno * preco_m)
 
             molduras_calculadas.append(
                 DimensaoMolduraCalculada(
@@ -293,9 +301,11 @@ async def calcular_quadro(dados: EntradaCalculoQuadro, db: AsyncSession) -> Resu
                     preco_m_aplicado=preco_m,
                     altura=camada["altura"],
                     largura=camada["largura"],
-                    perimetro_seco_m=perimetro_seco,
+                    perimetro_seco_m=perimetro_interno,
                     perda_45_m=perda_45,
-                    metragem_total_m=metragem_total,
+                    metragem_total_m=metragem_consumo,
+                    metragem_comercial_m=perimetro_interno,
+                    metragem_consumo_m=metragem_consumo,
                     barras_sugeridas=barras_sug,
                 )
             )
@@ -303,7 +313,7 @@ async def calcular_quadro(dados: EntradaCalculoQuadro, db: AsyncSession) -> Resu
                 ItemCustoQuadro(
                     nome=f"Moldura {moldura_obj.codigo}",
                     tipo="moldura",
-                    medida=metragem_total,
+                    medida=perimetro_interno,
                     unidade="m",
                     preco_unitario=preco_m,
                     subtotal=subtotal_m,
@@ -354,6 +364,12 @@ async def calcular_quadro(dados: EntradaCalculoQuadro, db: AsyncSession) -> Resu
             vidro=Medida2D(**dim_dict["vidro"]),
             molduras=molduras_calculadas,
             quadro_final=Medida2D(**dim_dict["quadro_final"]),
+            possui_paspatour=bool(dados.paspatour),
+            tamanho_paspatour_cm=arredondar_2(paspatour_tamanho),
+            possui_vidro=tabela_vidro is not None,
+            vidro_tipo=tipo_vidro_efetivo,
+            possui_fundo=tabela_fundo is not None,
+            fundo_tipo=tipo_fundo_efetivo,
         ),
         areas=AreasCalculo(
             area_real_m2=area_real_m2,
@@ -419,6 +435,12 @@ async def calcular_vidro_avulso(dados: EntradaCalculoVidroAvulso, db: AsyncSessi
             vidro=Medida2D(altura=altura, largura=largura),
             molduras=[],
             quadro_final=Medida2D(altura=altura, largura=largura),
+            possui_paspatour=False,
+            tamanho_paspatour_cm=Decimal("0.00"),
+            possui_vidro=True,
+            vidro_tipo=tipo_vidro_efetivo,
+            possui_fundo=False,
+            fundo_tipo=None,
         ),
         areas=AreasCalculo(
             area_real_m2=area_real_m2,

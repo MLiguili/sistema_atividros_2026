@@ -111,9 +111,9 @@ async def test_motor_quadro_completo_area_minima_fundo_e_mao_de_obra(
     # Vidro cobra área mínima 0.2500 * 100 = 25.00
     # Paspatour cobra área real 0.0900 * 80 = 7.20
     # Fundo cobra área vidro 0.0900 * 40 = 3.60
-    # Moldura (barra 3cm): camada 36x36cm => perim 1.44 + perda 45 (0.24) = 1.68m * 50 = 84.00
+    # Moldura (barra 3cm): interna 30x30cm => comercial 1.20m * 50 = 60.00 | consumo = 1.20 + 0.24 = 1.44m
     # Mão de obra: 20.00/un
-    # Unitário esperado = 25.00 + 7.20 + 3.60 + 84.00 + 20.00 = 139.80 | Qtd 2 => 279.60
+    # Unitário esperado = 25.00 + 7.20 + 3.60 + 60.00 + 20.00 = 115.80 | Qtd 2 => 231.60
     resp = await client.post(
         "/calculadora/quadro",
         headers=cabecalho_autorizacao,
@@ -136,7 +136,12 @@ async def test_motor_quadro_completo_area_minima_fundo_e_mao_de_obra(
     assert dados["areas"]["area_real_m2"] == "0.0900"
     assert dados["areas"]["area_cobrada_vidro_m2"] == "0.2500"
     assert dados["areas"]["area_fundo_m2"] == "0.0900"
-    assert dados["dimensoes"]["molduras"][0]["metragem_total_m"] == "1.6800"
+    assert dados["dimensoes"]["possui_paspatour"] is True
+    assert dados["dimensoes"]["possui_vidro"] is True
+    assert dados["dimensoes"]["possui_fundo"] is True
+    assert dados["dimensoes"]["molduras"][0]["metragem_comercial_m"] == "1.2000"
+    assert dados["dimensoes"]["molduras"][0]["metragem_consumo_m"] == "1.4400"
+    assert dados["dimensoes"]["molduras"][0]["metragem_total_m"] == "1.4400"
     assert dados["dimensoes"]["molduras"][0]["barras_sugeridas"] == 2
-    assert dados["valor_sugerido_unitario"] == "139.80"
-    assert dados["total_sugerido"] == "279.60"
+    assert dados["valor_sugerido_unitario"] == "115.80"
+    assert dados["total_sugerido"] == "231.60"

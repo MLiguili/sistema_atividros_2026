@@ -90,7 +90,7 @@ async def test_quadro_perda_45_por_endpoint(
     await db_session.commit()
     await db_session.refresh(moldura)
 
-    # Obra 100x100, barra 3cm -> camada 106x106 => perim 4.24 + perda 0.24 = 4.48m * 100 = 448.00
+    # Obra 100x100, barra 3cm -> interna 100x100 => com. 4.0000m * 100 = 400.00; cons. 4.00 + 0.24 = 4.2400m
     resposta = await client.post(
         "/calculadora/quadro",
         headers=cabecalho_autorizacao,
@@ -104,5 +104,98 @@ async def test_quadro_perda_45_por_endpoint(
     )
     assert resposta.status_code == 200
     dados = resposta.json()
-    assert dados["dimensoes"]["molduras"][0]["metragem_total_m"] == "4.4800"
-    assert dados["total_sugerido"] == "448.00"
+    m0 = dados["dimensoes"]["molduras"][0]
+    assert m0["largura"] == "106.00"
+    assert m0["altura"] == "106.00"
+    assert m0["perimetro_seco_m"] == "4.0000"
+    assert m0["metragem_comercial_m"] == "4.0000"
+    assert m0["perda_45_m"] == "0.2400"
+    assert m0["metragem_total_m"] == "4.2400"
+    assert m0["metragem_consumo_m"] == "4.2400"
+    assert dados["total_sugerido"] == "400.00"
+    assert dados["dimensoes"]["possui_vidro"] is False
+    assert dados["dimensoes"]["possui_fundo"] is False
+    assert dados["dimensoes"]["possui_paspatour"] is False
+
+
+@pytest.mark.asyncio
+async def test_quadro_canonico_50x70_moldura_dupla_e_sem_vidro_fundo(
+    client: AsyncClient,
+    cabecalho_autorizacao: dict,
+    db_session: AsyncSession,
+):
+    """
+    Valida caso canônico 50x70 (barra 5cm), moldura dupla (5cm + 3cm) e ausência de vidro/fundo (ADR-013).
+    """
+    m1 = Moldura(
+        codigo="M5CM",
+        quantidade=10,
+        preco_venda=Decimal("50.00"),
+        preco_custo=Decimal("20.00"),
+        cor="Preta",
+        tamanho_barra=Decimal("2.75"),
+        largura_barra=Decimal("5.00"),
+    )
+    m2 = Moldura(
+        codigo="M3CM",
+        quantidade=10,
+        preco_venda=Decimal("40.00"),
+        preco_custo=Decimal("15.00"),
+        cor="Dourada",
+        tamanho_barra=Decimal("2.75"),
+        largura_barra=Decimal("3.00"),
+    )
+    db_session.add_all([m1, m2])
+    await db_session.commit()
+    await db_session.refresh(m1)
+    await db_session.refresh(m2)
+
+    resp_simples = await client.post(
+        "/calculadora/quadro",
+        headers=cabecalho_autorizacao,
+        json={
+            "obra_largura": "50.00",
+            "obra_altura": "70.00",
+            "molduras": [{"moldura_id": m1.id, "ordem": 0}],
+            "paspatour": False,
+            "quantidade": 1,
+        },
+    )
+    assert resp_simples.status_code == 200
+    d_simples = resp_simples.json()
+    assert d_simples["dimensoes"]["quadro_final"] == {"altura": "80.00", "largura": "60.00"}
+    assert d_simples["dimensoes"]["molduras"][0]["metragem_comercial_m"] == "2.4000"
+    assert d_simples["dimensoes"]["molduras"][0]["metragem_consumo_m"] == "2.8000"
+    assert d_simples["dimensoes"]["molduras"][0]["metragem_total_m"] == "2.8000"
+    assert d_simples["custos"][0]["medida"] == "2.4000"
+    assert d_simples["custos"][0]["subtotal"] == "120.00"
+    assert d_simples["total_sugerido"] == "120.00"
+    assert d_simples["areas"]["area_fundo_m2"] == "0.0000"
+    assert d_simples["dimensoes"]["possui_vidro"] is False
+    assert d_simples["dimensoes"]["possui_fundo"] is False
+
+    resp_dupla = await client.post(
+        "/calculadora/quadro",
+        headers=cabecalho_autorizacao,
+        json={
+            "obra_largura": "50.00",
+            "obra_altura": "70.00",
+            "molduras": [
+                {"moldura_id": m1.id, "ordem": 0},
+                {"moldura_id": m2.id, "ordem": 1},
+            ],
+            "paspatour": False,
+            "quantidade": 1,
+        },
+    )
+    assert resp_dupla.status_code == 200
+    d_dupla = resp_dupla.json()
+    assert d_dupla["dimensoes"]["quadro_final"] == {"altura": "86.00", "largura": "66.00"}
+    c1, c2 = d_dupla["dimensoes"]["molduras"]
+    assert c1["metragem_comercial_m"] == "2.4000"
+    assert c1["metragem_consumo_m"] == "2.8000"
+    assert c2["largura"] == "66.00" and c2["altura"] == "86.00"
+    assert c2["metragem_comercial_m"] == "2.8000"
+    assert c2["metragem_consumo_m"] == "3.0400"
+    # Total = 2.4 * 50 (120.00) + 2.8 * 40 (112.00) = 232.00
+    assert d_dupla["total_sugerido"] == "232.00"

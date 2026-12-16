@@ -37,6 +37,31 @@ const PainelResultadoCalculo = ({
   }
 
   const qtdNum = Math.max(1, Number(quantidade || 1));
+  const dimensoes = resultado.dimensoes || {};
+  const custos = resultado.custos || [];
+  const areas = resultado.areas || {};
+
+  const possuiPaspatour =
+    typeof dimensoes.possui_paspatour === 'boolean'
+      ? dimensoes.possui_paspatour
+      : custos.some((c) => c.tipo === 'paspatour');
+  const possuiVidro =
+    typeof dimensoes.possui_vidro === 'boolean'
+      ? dimensoes.possui_vidro
+      : custos.some((c) => c.tipo === 'vidro');
+  const possuiFundo =
+    typeof dimensoes.possui_fundo === 'boolean'
+      ? dimensoes.possui_fundo
+      : custos.some((c) => c.tipo === 'fundo');
+
+  const rotuloVidroFundo =
+    possuiVidro && possuiFundo
+      ? 'Vidro / Fundo:'
+      : possuiVidro
+        ? 'Vidro:'
+        : possuiFundo
+          ? 'Fundo:'
+          : '';
 
   return (
     <Card>
@@ -53,35 +78,52 @@ const PainelResultadoCalculo = ({
         <div className="at-calc-list__row">
           <span className="at-muted">Obra:</span>
           <span className="at-num">
-            {resultado.dimensoes.obra.largura} × {resultado.dimensoes.obra.altura} cm
+            {dimensoes.obra.largura} × {dimensoes.obra.altura} cm
           </span>
         </div>
-        <div className="at-calc-list__row">
-          <span className="at-muted">Vidro / Fundo:</span>
-          <span className="at-num">
-            {resultado.dimensoes.vidro.largura} × {resultado.dimensoes.vidro.altura} cm ({formatarAreaM2(resultado.areas.area_real_m2)})
-          </span>
-        </div>
-        {Number(resultado.areas.area_cobrada_vidro_m2) > Number(resultado.areas.area_real_m2) && (
+        {possuiPaspatour && (
           <div className="at-calc-list__row">
-            <span className="at-muted">Área mínima cobrada (vidro):</span>
-            <span className="at-num">{formatarAreaM2(resultado.areas.area_cobrada_vidro_m2)}</span>
-          </div>
-        )}
-        {resultado.dimensoes.molduras.map((m, i) => (
-          <div key={i} className="at-calc-list__row">
             <span className="at-muted">
-              Moldura {i + 1} ({m.codigo}):
+              Paspatour ({dimensoes.tamanho_paspatour_cm ?? 0} cm):
             </span>
             <span className="at-num">
-              {m.largura} × {m.altura} cm · {formatarMetragem(m.metragem_total_m)} ({m.barras_sugeridas} bar.)
+              {dimensoes.vidro.largura} × {dimensoes.vidro.altura} cm ({formatarAreaM2(areas.area_real_m2)})
             </span>
           </div>
-        ))}
+        )}
+        {rotuloVidroFundo && (
+          <div className="at-calc-list__row">
+            <span className="at-muted">{rotuloVidroFundo}</span>
+            <span className="at-num">
+              {dimensoes.vidro.largura} × {dimensoes.vidro.altura} cm ({formatarAreaM2(areas.area_real_m2)})
+            </span>
+          </div>
+        )}
+        {possuiVidro && Number(areas.area_cobrada_vidro_m2) > Number(areas.area_real_m2) && (
+          <div className="at-calc-list__row">
+            <span className="at-muted">Área mínima cobrada (vidro):</span>
+            <span className="at-num">{formatarAreaM2(areas.area_cobrada_vidro_m2)}</span>
+          </div>
+        )}
+        {(dimensoes.molduras || []).map((m, i) => {
+          const metragemComercial = m.metragem_comercial_m ?? m.perimetro_seco_m;
+          const metragemConsumo = m.metragem_consumo_m ?? m.metragem_total_m;
+          return (
+            <div key={i} className="at-calc-list__row">
+              <span className="at-muted">
+                Moldura {i + 1} ({m.codigo}):
+              </span>
+              <span className="at-num">
+                {m.largura} × {m.altura} cm · orç. {formatarMetragem(metragemComercial)} · cons.{' '}
+                {formatarMetragem(metragemConsumo)} ({m.barras_sugeridas} bar.)
+              </span>
+            </div>
+          );
+        })}
         <div className="at-calc-list__row at-calc-list__row--total">
           <span>Quadro Final:</span>
           <span className="at-num" style={{ color: 'var(--at-color-text-brand)' }}>
-            {resultado.dimensoes.quadro_final.largura} × {resultado.dimensoes.quadro_final.altura} cm
+            {dimensoes.quadro_final.largura} × {dimensoes.quadro_final.altura} cm
           </span>
         </div>
       </div>
