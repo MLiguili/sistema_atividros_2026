@@ -46,7 +46,7 @@ test.describe('Atividros E2E — Calculadora Unificada', () => {
 
     await expect(page.getByText(/Total Sugerido \(2 unidades\)/i)).toBeVisible();
     await expect(page.getByText(/Dimensões Propagadas/i)).toBeVisible();
-    await expect(page.getByText(/60\.00 × 50\.00 cm/i)).toBeVisible();
+    await expect(page.getByText(/60\.00 × 50\.00 cm/i).first()).toBeVisible();
     await expect(page.getByText(/Moldura 1/i)).toBeVisible();
     await expect(page.getByText(/Moldura 2/i)).toBeVisible();
     await expect(page.getByText(/Quadro Final:/i)).toBeVisible();

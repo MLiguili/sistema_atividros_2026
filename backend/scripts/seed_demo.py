@@ -8,7 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import SessaoAsyncLocal
 from app.models.cliente import Cliente
 from app.models.estoque import Fundo, Moldura, Suplemento, TipoVidro, Vidro
-from app.models.pedido import Eixo, FormaPagamento, Pedido, TipoDesconto, TipoItemPedido
+from app.models.pedido import (
+    Eixo,
+    FormaPagamento,
+    Pedido,
+    StatusProducao,
+    TipoDesconto,
+    TipoItemPedido,
+)
 from app.models.tabela_preco import TabelaPrecoFundo, TabelaPrecoPaspatour, TabelaPrecoVidro
 from app.models.usuario import Usuario
 from app.schemas.pedido import (
@@ -318,12 +325,13 @@ async def popular_pedidos(
         db,
     )
     sinal_p4 = (Decimal(str(p4.valor_total)) / Decimal("2")).quantize(Decimal("0.01"))
-    await registrar_pagamento_pedido(
+    p4_atualizado = await registrar_pagamento_pedido(
         p4.id,
         CriarPagamentoPedido(valor=sinal_p4, forma_pagamento=FormaPagamento.pix, observacao="Sinal 50%"),
         db,
     )
-    await atualizar_status_pedido(p4.id, Eixo.producao, "na_fila", "Pronto para bancada", db)
+    if p4_atualizado.status_producao != StatusProducao.na_fila:
+        await atualizar_status_pedido(p4.id, Eixo.producao, "na_fila", "Pronto para bancada", db)
 
     # 5. Confirmado -> Em Produção (com Baixa Assistida executada)
     p5 = await criar_novo_pedido(
