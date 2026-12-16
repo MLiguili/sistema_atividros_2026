@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.estoque import Fundo, Moldura, Vidro
 from app.models.tabela_preco import TabelaPrecoFundo, TabelaPrecoPaspatour, TabelaPrecoVidro
 from app.schemas.calculadora import (
@@ -16,6 +17,11 @@ from app.schemas.calculadora import (
     ItemCustoQuadro,
     Medida2D,
     ResultadoCalculoQuadro,
+)
+from app.services.otimizador_corte import (
+    VERSAO_CALCULO_OTIMIZADOR_1D,
+    gerar_pernas_aro,
+    otimizar_corte_moldura,
 )
 
 logger = logging.getLogger(__name__)
@@ -287,9 +293,28 @@ async def calcular_quadro(dados: EntradaCalculoQuadro, db: AsyncSession) -> Resu
 
             perimetro_interno = calcular_perimetro_m(largura_interna, altura_interna)
             perda_45 = calcular_perda_45_m(largura_barra)
-            metragem_consumo = arredondar_4(perimetro_interno + perda_45)
-            barras_sug = calcular_barras_sugeridas(metragem_consumo, dados.quantidade, tamanho_barra)
-            subtotal_m = arredondar_2(perimetro_interno * preco_m)
+            pernas_aro = gerar_pernas_aro(
+                largura_interna_cm=largura_interna,
+                altura_interna_cm=altura_interna,
+                largura_barra_cm=largura_barra,
+                quantidade=dados.quantidade,
+                prefixo_etiqueta=f"Camada {idx + 1}",
+                folga_encaixe_cm=settings.folga_encaixe_cm,
+            )
+            plano_corte = otimizar_corte_moldura(
+                moldura_id=moldura_obj.id,
+                codigo=moldura_obj.codigo,
+                cor=moldura_obj.cor or "",
+                tamanho_barra_m=tamanho_barra,
+                largura_barra_cm=largura_barra,
+                pernas=pernas_aro,
+            )
+
+            qtd_dec = Decimal(dados.quantidade)
+            metragem_cobrada_unitaria = arredondar_4(plano_corte.metragem_cobrada_total_m / qtd_dec)
+            metragem_fisica_unitaria = arredondar_4(plano_corte.metragem_consumo_fisico_m / qtd_dec)
+            subtotal_moldura_lote = arredondar_2(plano_corte.metragem_cobrada_total_m * preco_m)
+            subtotal_m = arredondar_2(subtotal_moldura_lote / qtd_dec)
 
             molduras_calculadas.append(
                 DimensaoMolduraCalculada(
@@ -303,17 +328,21 @@ async def calcular_quadro(dados: EntradaCalculoQuadro, db: AsyncSession) -> Resu
                     largura=camada["largura"],
                     perimetro_seco_m=perimetro_interno,
                     perda_45_m=perda_45,
-                    metragem_total_m=metragem_consumo,
-                    metragem_comercial_m=perimetro_interno,
-                    metragem_consumo_m=metragem_consumo,
-                    barras_sugeridas=barras_sug,
+                    metragem_total_m=metragem_fisica_unitaria,
+                    metragem_comercial_m=metragem_cobrada_unitaria,
+                    metragem_consumo_m=metragem_fisica_unitaria,
+                    barras_sugeridas=plano_corte.barras_necessarias,
+                    metragem_comercial_total_m=plano_corte.metragem_cobrada_total_m,
+                    metragem_consumo_fisico_m=plano_corte.metragem_consumo_fisico_m,
+                    cortes_serra=plano_corte.cortes_serra_total,
+                    plano_corte=plano_corte,
                 )
             )
             custos.append(
                 ItemCustoQuadro(
                     nome=f"Moldura {moldura_obj.codigo}",
                     tipo="moldura",
-                    medida=perimetro_interno,
+                    medida=metragem_cobrada_unitaria,
                     unidade="m",
                     preco_unitario=preco_m,
                     subtotal=subtotal_m,
@@ -382,6 +411,7 @@ async def calcular_quadro(dados: EntradaCalculoQuadro, db: AsyncSession) -> Resu
         total_sugerido=total_sugerido,
         total_final=total_sugerido,
         descricao_sugerida=" | ".join(partes_desc),
+        versao_calculo=VERSAO_CALCULO_OTIMIZADOR_1D,
     )
 
 

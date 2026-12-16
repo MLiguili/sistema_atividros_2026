@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import PainelResultadoCalculo from '../components/calculadora/PainelResultadoCalculo';
 
@@ -28,6 +29,7 @@ function criarResultadoMock(opcoes = {}) {
     vidroAltura = 70,
     areaReal = 0.35,
     areaCobrada = 0.35,
+    planoCorte = null,
   } = opcoes;
 
   return {
@@ -46,6 +48,7 @@ function criarResultadoMock(opcoes = {}) {
           metragem_consumo_m: '2.8000',
           metragem_total_m: '2.8000',
           barras_sugeridas: 2,
+          ...(planoCorte ? { plano_corte: planoCorte } : {}),
         },
       ],
       quadro_final: { largura: 60, altura: 80 },
@@ -163,5 +166,56 @@ describe('PainelResultadoCalculo — Ocultação de Vidro/Fundo/Paspatour e 45°
     );
 
     expect(screen.getByText('Vidro / Fundo:')).toBeInTheDocument();
+  });
+
+  it('mantém acordeão do plano de corte 1D recolhido por padrão e expande ao clicar (#47)', async () => {
+    const user = userEvent.setup();
+    render(
+      <PainelResultadoCalculo
+        resultado={criarResultadoMock({
+          planoCorte: {
+            moldura_id: 1,
+            codigo: 'M5CM',
+            cor: 'Preta',
+            tamanho_barra_cm: '270.00',
+            largura_barra_cm: '5.00',
+            serra_kerf_cm: '0.05',
+            folga_encaixe_cm: '0.05',
+            limiar_ponta_aproveitavel_cm: '30.00',
+            barras_necessarias: 2,
+            cortes_serra_total: 8,
+            metragem_consumo_fisico_m: '2.8060',
+            metragem_cobrada_total_m: '2.8060',
+            aproveitamento_percentual: '51.89',
+            barras: [
+              {
+                indice_barra: 1,
+                tamanho_barra_cm: '270.00',
+                pernas: [{ etiqueta: 'Camada 1 · Altura', lado_interno_cm: '70.00', comprimento_cm: '80.05' }],
+                cortes_serra: 2,
+                consumo_pernas_cm: '80.05',
+                consumo_serra_cm: '0.10',
+                consumo_total_cm: '80.15',
+                sobra_cm: '189.85',
+                ponta_nao_aproveitavel: false,
+                ponta_perdida_cm: '0.00',
+                retalho_aproveitavel_cm: '189.85',
+                metragem_cobrada_cm: '80.15',
+              },
+            ],
+          },
+        })}
+        quantidade={1}
+        onLimpar={vi.fn()}
+      />,
+    );
+
+    const toggle = screen.getByRole('button', { name: /ver plano de corte 1d/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/Retalho útil: 189,85 cm/i)).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Retalho útil: 189,85 cm/i)).toBeInTheDocument();
   });
 });

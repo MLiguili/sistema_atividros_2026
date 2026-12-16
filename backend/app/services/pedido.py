@@ -38,6 +38,7 @@ from app.schemas.pedido import (
 )
 from app.services.calculadora import arredondar_2, arredondar_4, calcular_quadro, calcular_vidro_avulso
 from app.services.datas import adicionar_dias_uteis, obter_data_atual_loja, subtrair_dias_uteis
+from app.services.otimizador_corte import VERSAO_CALCULO_OTIMIZADOR_1D, consolidar_planos_corte_itens
 from app.services.sequencia import gerar_numero_pedido
 
 logger = logging.getLogger(__name__)
@@ -876,13 +877,18 @@ def _coletar_materiais_para_compra(pedido: Pedido) -> list[str]:
 
 def _agrupar_insumos_pedido(pedido: Pedido) -> tuple[dict[int, dict], dict[int, dict], dict[int, dict]]:
     """
-    Agrupa consumo previsto por moldura_id (barras), vidro_id (m² reais) e fundo_id (m² reais).
+    Agrupa consumo previsto por moldura_id (consolidando Onda 8 em barras), vidro_id e fundo_id (m² reais).
     """
+    planos_por_moldura = {p.moldura_id: p for p in consolidar_planos_corte_itens(pedido.itens)}
     molduras_map: dict[int, dict] = {}
     vidros_map: dict[int, dict] = {}
     fundos_map: dict[int, dict] = {}
 
     for item in pedido.itens:
+        eh_otimizador_1d = (
+            isinstance(item.snapshot_calculo, dict)
+            and item.snapshot_calculo.get("versao_calculo") == VERSAO_CALCULO_OTIMIZADOR_1D
+        )
         for ipm in item.molduras:
             if ipm.moldura is None:
                 logger.warning(
@@ -894,9 +900,12 @@ def _agrupar_insumos_pedido(pedido: Pedido) -> tuple[dict[int, dict], dict[int, 
             if ipm.moldura_id not in molduras_map:
                 molduras_map[ipm.moldura_id] = {
                     "moldura": ipm.moldura,
+                    "barras_legadas": 0,
                     "barras_sugeridas": 0,
+                    "plano_corte": planos_por_moldura.get(ipm.moldura_id),
                 }
-            molduras_map[ipm.moldura_id]["barras_sugeridas"] += int(ipm.barras_sugeridas or 0)
+            if not eh_otimizador_1d:
+                molduras_map[ipm.moldura_id]["barras_legadas"] += int(ipm.barras_sugeridas or 0)
 
         area_unit_m2 = _extrair_area_real_item_m2(item)
         area_total_m2 = arredondar_4(area_unit_m2 * Decimal(item.quantidade or 0))
@@ -914,6 +923,11 @@ def _agrupar_insumos_pedido(pedido: Pedido) -> tuple[dict[int, dict], dict[int, 
             fundos_map[item.fundo_id]["area_a_baixar_m2"] = arredondar_4(
                 fundos_map[item.fundo_id]["area_a_baixar_m2"] + area_total_m2
             )
+
+    for info in molduras_map.values():
+        plano = info["plano_corte"]
+        barras_plano = plano.barras_necessarias if plano is not None else 0
+        info["barras_sugeridas"] = barras_plano + info["barras_legadas"]
 
     return molduras_map, vidros_map, fundos_map
 
@@ -942,6 +956,7 @@ async def obter_previsao_baixa_estoque(pedido_id: int, db: AsyncSession) -> Resp
                 estoque_atual_barras=qtd_atual,
                 saldo_projetado=saldo_proj,
                 em_ruptura=saldo_proj < 0,
+                plano_corte=info["plano_corte"],
             )
         )
 

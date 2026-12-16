@@ -60,4 +60,42 @@ describe('TabelasPreco', () => {
 
     expect(screen.getByRole('dialog', { name: /novo material/i })).toBeInTheDocument();
   });
+
+  it('ignora resposta obsoleta ao alternar rapidamente de aba para Fundos (#50)', async () => {
+    const user = userEvent.setup();
+    let resolverVidro;
+    let resolverFundo;
+
+    api.get.mockImplementation((url) => {
+      if (url === '/calculadora/tabela-vidro') {
+        return new Promise((resolve) => {
+          resolverVidro = resolve;
+        });
+      }
+      if (url === '/calculadora/tabela-fundo') {
+        return new Promise((resolve) => {
+          resolverFundo = resolve;
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    render(<TabelasPreco />);
+
+    // Troca imediatamente para a aba Fundos antes da resposta inicial de Vidros chegar
+    await user.click(screen.getByRole('tab', { name: /fundos/i }));
+
+    resolverFundo({
+      data: [{ id: 2, tipo: 'MDF 3mm Fundo', preco_por_m2: 45, descricao: 'MDF fundo atual' }],
+    });
+    expect(await screen.findByText('MDF fundo atual')).toBeInTheDocument();
+
+    // Resposta atrasada de Vidros resolve depois, mas não pode sobrescrever a aba Fundos
+    resolverVidro({
+      data: [{ id: 1, tipo: 'incolor', descricao: 'Vidro atrasado obsoleto', preco_por_m2: 120, area_minima_m2: 0.25 }],
+    });
+
+    await screen.findByText('MDF fundo atual');
+    expect(screen.queryByText('Vidro atrasado obsoleto')).not.toBeInTheDocument();
+  });
 });

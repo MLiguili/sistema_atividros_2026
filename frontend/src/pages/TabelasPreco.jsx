@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit2, Plus, Trash2 } from 'lucide-react';
 import api from '../api/config';
 import { useToast } from '../context/ContextoToast';
@@ -54,6 +54,12 @@ const TabelasPreco = () => {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
   const [form, setForm] = useState(FORM_INICIAL);
+  const reqSeqRef = useRef(0);
+  const notificarRef = useRef(notificar);
+
+  useEffect(() => {
+    notificarRef.current = notificar;
+  }, [notificar]);
 
   const endpointPorAba = {
     vidro: '/calculadora/tabela-vidro',
@@ -64,19 +70,28 @@ const TabelasPreco = () => {
   const endpointBase = endpointPorAba[aba];
 
   const carregar = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
+    setItens([]);
     setCarregando(true);
     try {
       const resp = await api.get(endpointBase);
+      if (seq !== reqSeqRef.current) return;
       setItens(resp.data || []);
     } catch (err) {
-      notificar(err.response?.data?.detail || 'Erro ao carregar tabela de preços.', 'danger');
+      if (seq !== reqSeqRef.current) return;
+      notificarRef.current(err.response?.data?.detail || 'Erro ao carregar tabela de preços.', 'danger');
     } finally {
-      setCarregando(false);
+      if (seq === reqSeqRef.current) {
+        setCarregando(false);
+      }
     }
-  }, [endpointBase, notificar]);
+  }, [endpointBase]);
 
   useEffect(() => {
     carregar();
+    return () => {
+      reqSeqRef.current += 1;
+    };
   }, [carregar]);
 
   const abrirCriar = () => {

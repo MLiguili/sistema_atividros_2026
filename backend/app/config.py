@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import Field, field_validator
@@ -20,6 +21,9 @@ class Settings(BaseSettings):
     validade_orcamento_dias_uteis: int = Field(default=5, ge=1, le=365)
     upload_dir: str = "./uploads"
     cookie_secure: bool = False
+    serra_kerf_cm: Decimal = Field(default=Decimal("0.05"), ge=Decimal("0"))
+    folga_encaixe_cm: Decimal = Field(default=Decimal("0.05"), ge=Decimal("0"))
+    limiar_ponta_aproveitavel_cm: Decimal = Field(default=Decimal("30.00"), ge=Decimal("0"))
 
     model_config = {"env_file": ".env"}
 
