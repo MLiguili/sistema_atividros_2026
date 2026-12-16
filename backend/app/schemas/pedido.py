@@ -14,8 +14,10 @@ from app.models.pedido import (
     TipoDesconto,
     TipoItemPedido,
 )
+from app.schemas.calculadora import PlanoCorteMoldura
 from app.schemas.cliente import RespostaCliente
 from app.services.datas import subtrair_dias_uteis
+from app.services.otimizador_corte import consolidar_planos_corte_itens
 
 
 class ItemPedidoMolduraInput(BaseModel):
@@ -275,6 +277,7 @@ class PrevisaoMoldura(BaseModel):
     estoque_atual_barras: int
     saldo_projetado: int
     em_ruptura: bool
+    plano_corte: PlanoCorteMoldura | None = None
 
 
 class PrevisaoArea(BaseModel):
@@ -419,6 +422,14 @@ class RespostaPedido(BaseModel):
         if self.prazo_entrega is None:
             return None
         return subtrair_dias_uteis(self.prazo_entrega, self.tempo_estimado_producao_dias)
+
+    @computed_field
+    @property
+    def planos_corte_molduras(self) -> list[PlanoCorteMoldura]:
+        """
+        Planos de corte 1D consolidados por moldura entre todos os itens Onda 8 do pedido.
+        """
+        return consolidar_planos_corte_itens(self.itens)
 
 
 class RespostaBaixaEstoque(BaseModel):

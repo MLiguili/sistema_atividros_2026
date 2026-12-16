@@ -53,6 +53,56 @@ class Medida2D(BaseModel):
     largura: Decimal
 
 
+class PernaCorte(BaseModel):
+    """
+    Representa uma perna individual da moldura encaixada em uma barra no plano de corte 1D.
+    """
+
+    etiqueta: str
+    lado_interno_cm: Decimal
+    comprimento_cm: Decimal
+
+
+class BarraCorteMoldura(BaseModel):
+    """
+    Representa uma barra alocada pelo otimizador 1D com suas pernas, cortes e sobra.
+    """
+
+    indice_barra: int
+    tamanho_barra_cm: Decimal
+    pernas: list[PernaCorte]
+    cortes_serra: int
+    consumo_pernas_cm: Decimal
+    consumo_serra_cm: Decimal
+    consumo_total_cm: Decimal
+    sobra_cm: Decimal
+    ponta_nao_aproveitavel: bool
+    ponta_perdida_cm: Decimal
+    retalho_aproveitavel_cm: Decimal
+    metragem_cobrada_cm: Decimal
+
+
+class PlanoCorteMoldura(BaseModel):
+    """
+    Plano determinístico de corte 1D de uma moldura em barras inteiras (ADR-016).
+    """
+
+    moldura_id: int
+    codigo: str
+    cor: str
+    tamanho_barra_cm: Decimal
+    largura_barra_cm: Decimal
+    serra_kerf_cm: Decimal
+    folga_encaixe_cm: Decimal
+    limiar_ponta_aproveitavel_cm: Decimal
+    barras_necessarias: int
+    cortes_serra_total: int
+    metragem_consumo_fisico_m: Decimal
+    metragem_cobrada_total_m: Decimal
+    aproveitamento_percentual: Decimal
+    barras: list[BarraCorteMoldura]
+
+
 class DimensaoMolduraCalculada(BaseModel):
     """
     Detalhamento dimensional e de consumo calculado para cada camada de moldura.
@@ -72,6 +122,10 @@ class DimensaoMolduraCalculada(BaseModel):
     metragem_comercial_m: Decimal
     metragem_consumo_m: Decimal
     barras_sugeridas: int
+    metragem_comercial_total_m: Decimal | None = None
+    metragem_consumo_fisico_m: Decimal | None = None
+    cortes_serra: int | None = None
+    plano_corte: PlanoCorteMoldura | None = None
 
 
 class DimensoesQuadro(BaseModel):
@@ -127,3 +181,4 @@ class ResultadoCalculoQuadro(BaseModel):
     total_sugerido: Decimal
     total_final: Decimal
     descricao_sugerida: str
+    versao_calculo: str = "otimizador_1d"

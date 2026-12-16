@@ -111,9 +111,10 @@ async def test_motor_quadro_completo_area_minima_fundo_e_mao_de_obra(
     # Vidro cobra área mínima 0.2500 * 100 = 25.00
     # Paspatour cobra área real 0.0900 * 80 = 7.20
     # Fundo cobra área vidro 0.0900 * 40 = 3.60
-    # Moldura (barra 3cm): interna 30x30cm => comercial 1.20m * 50 = 60.00 | consumo = 1.20 + 0.24 = 1.44m
-    # Mão de obra: 20.00/un
-    # Unitário esperado = 25.00 + 7.20 + 3.60 + 60.00 + 20.00 = 115.80 | Qtd 2 => 231.60
+    # Moldura (barra 3cm, B=270cm, qtd=2): 8 pernas de 36.05cm (+0.10 = 36.15cm)
+    # B1: 7x = 253.05cm, sobra 16.95 < 30 (cobra 270cm); B2: 1x = 36.15cm, sobra 233.85 >= 30 (cobra 36.15cm)
+    # Fisico lote = 2.8920m (1.4460m/un) | Cobrado lote = 3.0615m (1.5308m/un) -> 3.0615 * 50 = 153.08 (76.54/un)
+    # Unitário esperado = 25.00 + 7.20 + 3.60 + 76.54 + 20.00 = 132.34 | Qtd 2 => 264.68
     resp = await client.post(
         "/calculadora/quadro",
         headers=cabecalho_autorizacao,
@@ -139,9 +140,11 @@ async def test_motor_quadro_completo_area_minima_fundo_e_mao_de_obra(
     assert dados["dimensoes"]["possui_paspatour"] is True
     assert dados["dimensoes"]["possui_vidro"] is True
     assert dados["dimensoes"]["possui_fundo"] is True
-    assert dados["dimensoes"]["molduras"][0]["metragem_comercial_m"] == "1.2000"
-    assert dados["dimensoes"]["molduras"][0]["metragem_consumo_m"] == "1.4400"
-    assert dados["dimensoes"]["molduras"][0]["metragem_total_m"] == "1.4400"
+    assert dados["dimensoes"]["molduras"][0]["metragem_comercial_m"] == "1.5308"
+    assert dados["dimensoes"]["molduras"][0]["metragem_comercial_total_m"] == "3.0615"
+    assert dados["dimensoes"]["molduras"][0]["metragem_consumo_m"] == "1.4460"
+    assert dados["dimensoes"]["molduras"][0]["metragem_consumo_fisico_m"] == "2.8920"
+    assert dados["dimensoes"]["molduras"][0]["metragem_total_m"] == "1.4460"
     assert dados["dimensoes"]["molduras"][0]["barras_sugeridas"] == 2
-    assert dados["valor_sugerido_unitario"] == "115.80"
-    assert dados["total_sugerido"] == "231.60"
+    assert dados["valor_sugerido_unitario"] == "132.34"
+    assert dados["total_sugerido"] == "264.68"
