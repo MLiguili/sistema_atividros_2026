@@ -932,3 +932,52 @@ button.at-detalhe-moldura-thumb {
   flex: 1 1 auto;
   min-width: 0;
 }
+
+.at-pedido-card--auto-fila {
+  background-color: var(--at-color-bg-auto-fila);
+  border-color: var(--at-brand-gold);
+  border-width: 1.5px;
+}
+
+.at-badge-auto-fila {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--at-space-2);
+  border-radius: var(--at-radius-pill);
+  background-color: var(--at-prim-amber-100);
+  color: var(--at-brand-gold-text);
+  border: 1px solid var(--at-brand-gold);
+  font-size: var(--at-font-xs);
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.at-detalhe-tempo-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--at-space-2);
+  margin-top: var(--at-space-2);
+  padding-top: var(--at-space-2);
+  border-top: 1px solid var(--at-color-border-subtle);
+}
+
+.at-detalhe-tempo-edit__acoes {
+  display: flex;
+  gap: var(--at-space-2);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  .at-detalhe-tempo-edit__acoes .at-btn {
+    min-height: 44px;
+    flex: 1 1 auto;
+  }
+
+  .at-detalhe-tempo-toggle {
+    min-height: 44px;
+    width: 100%;
+    justify-content: center;
+  }
+}

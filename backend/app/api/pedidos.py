@@ -18,6 +18,7 @@ from app.models.pedido import (
 )
 from app.schemas.pedido import (
     AtualizarStatusPedido,
+    AtualizarTempoProducaoPedido,
     ConfirmarBaixaEstoque,
     ContadoresStatusGeral,
     CriarPagamentoPedido,
@@ -40,6 +41,7 @@ from app.services.gerador_pdf import gerar_binary_pdf
 from app.services.pedido import (
     atualizar_pedido_rascunho,
     atualizar_status_pedido,
+    atualizar_tempo_producao_pedido,
     carregar_pedido_completo,
     criar_novo_pedido,
     estornar_pagamento_pedido,
@@ -48,6 +50,7 @@ from app.services.pedido import (
     opcoes_carregamento_pedido_resumo,
     realizar_baixa_estoque_assistida,
     registrar_pagamento_pedido,
+    sincronizar_fila_automatica_pedidos,
 )
 
 router = APIRouter(prefix="/pedidos", tags=["pedidos"])
@@ -148,6 +151,8 @@ async def listar_pedidos_paginado(
         itens = []
         tem_mais = offset < total_filtrado
     else:
+        if status_geral == StatusGeral.confirmado:
+            await sincronizar_fila_automatica_pedidos(db)
         subq_capa = (
             select(PedidoAnexo.id)
             .where(PedidoAnexo.pedido_id == Pedido.id, PedidoAnexo.eh_capa.is_(True))
@@ -232,6 +237,8 @@ async def listar_pedidos(
     """
     Lista pedidos com filtros server-side por cliente, status e busca textual.
     """
+    if status_geral in (None, StatusGeral.confirmado):
+        await sincronizar_fila_automatica_pedidos(db)
     stmt = _aplicar_filtros_pedidos(
         select(Pedido).options(*opcoes_carregamento_pedido()),
         cliente_id=cliente_id,
@@ -267,6 +274,19 @@ async def atualizar_pedido(
     Atualiza um pedido enquanto estiver no estado 'rascunho'.
     """
     return await atualizar_pedido_rascunho(pedido_id, obj_in, db)
+
+
+@router.patch("/{pedido_id}/tempo-producao", response_model=RespostaPedido)
+async def atualizar_tempo_producao(
+    pedido_id: int,
+    obj_in: AtualizarTempoProducaoPedido,
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_atual),
+):
+    """
+    Ajusta o tempo estimado de produção em dias úteis (rascunho ou confirmado) e reavalia entrada automática em Na Fila.
+    """
+    return await atualizar_tempo_producao_pedido(pedido_id, obj_in, db)
 
 
 @router.delete("/{pedido_id}", status_code=status.HTTP_204_NO_CONTENT)

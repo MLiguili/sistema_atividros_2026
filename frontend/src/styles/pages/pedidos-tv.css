@@ -346,6 +346,24 @@
   display: block;
 }
 
+.at-tv-card--auto-fila {
+  background-color: var(--at-color-bg-auto-fila);
+  border-color: var(--at-brand-gold);
+  border-width: 1.5px;
+}
+
+/* Mantém prioridade visual de atraso / entrega hoje na borda esquerda */
+.at-tv-card--auto-fila.at-tv-card--atrasado,
+.at-tv-card--auto-fila.at-tv-card--hoje {
+  border-left-width: 3px;
+}
+
+.at-tv-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* Fallback seguro em telas menores (1280px e abaixo) */
 @media (max-width: 1365px) {
   .at-tv-card__thumb {
@@ -446,5 +464,10 @@
   .at-tv-prazo {
     font-size: 1rem;
     padding: 4px 12px;
+  }
+
+  .at-tv-card .at-badge-auto-fila {
+    font-size: 0.9375rem;
+    padding: 3px 10px;
   }
 }

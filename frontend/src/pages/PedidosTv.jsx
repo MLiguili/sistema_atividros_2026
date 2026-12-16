@@ -11,6 +11,7 @@ import {
   Maximize2,
   Minimize2,
   RotateCcw,
+  Zap,
 } from 'lucide-react';
 import LogoAtividros from '../components/ui/LogoAtividros';
 import Button from '../components/ui/Button';
@@ -104,10 +105,13 @@ const CardPedidoTv = ({ pedido, hojeIso }) => {
   const urgencia = classificarUrgenciaPrazo(pedido.prazo_entrega, hojeIso);
   const nomeCliente = formatarNomeCliente(pedido.cliente, pedido.cliente_id);
   const exibirThumb = Boolean(urlCapa) && !erroThumb;
+  const ehInicioAutomatico =
+    pedido.status_producao === 'na_fila' && Boolean(pedido.movido_automaticamente_fila);
+  const exibirTags = ehInicioAutomatico || pedido.status_financeiro === 'estornado';
 
   return (
     <article
-      className={`at-tv-card ${urgencia.cardClass}`.trim()}
+      className={`at-tv-card ${urgencia.cardClass} ${ehInicioAutomatico ? 'at-tv-card--auto-fila' : ''}`.trim()}
       aria-label={`Pedido ${pedido.numero_pedido}`}
     >
       <div className="at-tv-card__top">
@@ -130,9 +134,16 @@ const CardPedidoTv = ({ pedido, hojeIso }) => {
           />
           <div className="at-tv-card__info">
             <p className="at-tv-card__cliente">{nomeCliente}</p>
-            {pedido.status_financeiro === 'estornado' && (
-              <div>
-                <StatusBadge eixo="financeiro" status="estornado" />
+            {exibirTags && (
+              <div className="at-tv-card__tags">
+                {ehInicioAutomatico && (
+                  <span className="at-badge-auto-fila">
+                    <Zap size={12} aria-hidden="true" /> Início Automático
+                  </span>
+                )}
+                {pedido.status_financeiro === 'estornado' && (
+                  <StatusBadge eixo="financeiro" status="estornado" />
+                )}
               </div>
             )}
           </div>
@@ -140,9 +151,16 @@ const CardPedidoTv = ({ pedido, hojeIso }) => {
       ) : (
         <>
           <p className="at-tv-card__cliente">{nomeCliente}</p>
-          {pedido.status_financeiro === 'estornado' && (
-            <div>
-              <StatusBadge eixo="financeiro" status="estornado" />
+          {exibirTags && (
+            <div className="at-tv-card__tags">
+              {ehInicioAutomatico && (
+                <span className="at-badge-auto-fila">
+                  <Zap size={12} aria-hidden="true" /> Início Automático
+                </span>
+              )}
+              {pedido.status_financeiro === 'estornado' && (
+                <StatusBadge eixo="financeiro" status="estornado" />
+              )}
             </div>
           )}
         </>

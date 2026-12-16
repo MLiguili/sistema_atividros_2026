@@ -15,6 +15,7 @@ from app.models.pedido import (
     TipoItemPedido,
 )
 from app.schemas.cliente import RespostaCliente
+from app.services.datas import subtrair_dias_uteis
 
 
 class ItemPedidoMolduraInput(BaseModel):
@@ -150,6 +151,7 @@ class CriarPedido(BaseModel):
     data_validade_orcamento: date | None = None
     prazo_entrega: date | None = None
     prazo_entrega_dias_uteis: int | None = Field(default=None, ge=1, le=365)
+    tempo_estimado_producao_dias: int = Field(default=3, ge=0, le=365)
     endereco_entrega: str | None = Field(default=None, max_length=255)
     frete: Decimal = Field(default=Decimal("0.00"), ge=0)
     desconto_valor: Decimal = Field(default=Decimal("0.00"), ge=0)
@@ -184,6 +186,14 @@ class AtualizarStatusPedido(BaseModel):
     eixo: Eixo
     novo_status: str
     observacao: str | None = None
+
+
+class AtualizarTempoProducaoPedido(BaseModel):
+    """
+    Payload para ajuste do tempo estimado de produção em dias úteis (seg–sex).
+    """
+
+    tempo_estimado_producao_dias: int = Field(..., ge=0, le=365)
 
 
 class CriarPagamentoPedido(BaseModel):
@@ -356,6 +366,8 @@ class RespostaPedido(BaseModel):
     status_financeiro: StatusFinanceiro
     data_validade_orcamento: date | None = None
     prazo_entrega: date | None = None
+    tempo_estimado_producao_dias: int = 3
+    movido_automaticamente_fila: bool = False
     endereco_entrega: str | None = None
     frete: Decimal
     desconto_valor: Decimal
@@ -397,6 +409,16 @@ class RespostaPedido(BaseModel):
         Indica se ao menos um item do pedido está com preço praticado abaixo do sugerido.
         """
         return any(item.abaixo_do_sugerido for item in self.itens)
+
+    @computed_field
+    @property
+    def data_entrada_fila_prevista(self) -> date | None:
+        """
+        Calcula a data prevista de entrada automática em Na Fila a partir do prazo de entrega.
+        """
+        if self.prazo_entrega is None:
+            return None
+        return subtrair_dias_uteis(self.prazo_entrega, self.tempo_estimado_producao_dias)
 
 
 class RespostaBaixaEstoque(BaseModel):
@@ -457,9 +479,21 @@ class RespostaPedidoListagem(RespostaPedidoResumo):
     """
 
     atualizado_em: datetime
+    tempo_estimado_producao_dias: int = 3
+    movido_automaticamente_fila: bool = False
     cliente: RespostaClienteResumo | None = None
     capa_anexo_id: int | None = None
     molduras_resumo: list[MolduraResumoPedido] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def data_entrada_fila_prevista(self) -> date | None:
+        """
+        Calcula a data prevista de entrada automática em Na Fila sem consultar relacionamentos.
+        """
+        if self.prazo_entrega is None:
+            return None
+        return subtrair_dias_uteis(self.prazo_entrega, self.tempo_estimado_producao_dias)
 
     @computed_field
     @property

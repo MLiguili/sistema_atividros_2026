@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Archive,
   Ban,
   CheckCircle2,
   CircleDollarSign,
+  Clock,
   Edit3,
   FileDown,
   Frame,
@@ -17,6 +18,7 @@ import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import Callout from '../ui/Callout';
 import PedidoAnexosSection from './PedidoAnexosSection';
+import { subtrairDiasUteis } from '../../utils/datas';
 import {
   formatarData,
   formatarMetragem,
@@ -42,6 +44,7 @@ import {
  *   onMudarStatus: (p: object, eixo: 'geral' | 'producao', novoStatus: string) => Promise<void>,
  *   onBaixarPdf: (p: object) => Promise<void>,
  *   onExcluirPedido: (p: object) => Promise<void>,
+ *   onAtualizarTempoProducao?: (p: object, dias: number) => Promise<object>,
  *   onAnexosAtualizados?: (p: object, anexos: Array<object>) => void,
  *   onNotificar?: (msg: string, tipo?: 'success' | 'danger' | 'warning' | 'info') => void
  * }} props Propriedades do detalhe.
@@ -61,6 +64,7 @@ const PedidoDetalhe = ({
   onMudarStatus,
   onBaixarPdf,
   onExcluirPedido,
+  onAtualizarTempoProducao,
   onAnexosAtualizados,
   onNotificar,
 }) => {
@@ -69,6 +73,16 @@ const PedidoDetalhe = ({
   const [molduraAmpliada, setMolduraAmpliada] = useState(null);
   const [thumbsMolduraErro, setThumbsMolduraErro] = useState({});
   const [processando, setProcessando] = useState(false);
+  const [editandoTempo, setEditandoTempo] = useState(false);
+  const [tempoEditado, setTempoEditado] = useState('3');
+  const [salvandoTempo, setSalvandoTempo] = useState(false);
+  const [erroTempo, setErroTempo] = useState('');
+
+  useEffect(() => {
+    setEditandoTempo(false);
+    setErroTempo('');
+    setTempoEditado(String(pedido?.tempo_estimado_producao_dias ?? 3));
+  }, [open, pedido?.id, pedido?.tempo_estimado_producao_dias]);
 
   if (!open) return null;
 
@@ -154,6 +168,120 @@ const PedidoDetalhe = ({
               <div className="at-muted">Datas</div>
               <div>Emissão: {formatarData(pedido.criado_em)}</div>
               <div>Prazo: {formatarData(pedido.prazo_entrega)}</div>
+              <div className="at-num">
+                Produção est.: {pedido.tempo_estimado_producao_dias ?? 3} dias úteis
+              </div>
+              {pedido.data_entrada_fila_prevista && (
+                <div className="at-muted at-meta-xs at-num">
+                  Entrada na fila: {formatarData(pedido.data_entrada_fila_prevista)}
+                </div>
+              )}
+              {['rascunho', 'confirmado'].includes(pedido.status_geral) &&
+                onAtualizarTempoProducao &&
+                !editandoTempo && (
+                  <div style={{ marginTop: 'var(--at-space-2)' }}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="at-detalhe-tempo-toggle"
+                      onClick={() => {
+                        setTempoEditado(String(pedido.tempo_estimado_producao_dias ?? 3));
+                        setErroTempo('');
+                        setEditandoTempo(true);
+                      }}
+                    >
+                      <Clock size={14} aria-hidden="true" /> Ajustar tempo
+                    </Button>
+                  </div>
+                )}
+              {editandoTempo && (
+                <div className="at-detalhe-tempo-edit">
+                  <input
+                    type="number"
+                    min="0"
+                    max="365"
+                    step="1"
+                    className="at-input at-num"
+                    aria-label="Tempo estimado de produção (dias úteis)"
+                    value={tempoEditado}
+                    onChange={(e) => setTempoEditado(e.target.value)}
+                  />
+                  {(() => {
+                    const dias = Number(tempoEditado);
+                    if (
+                      pedido.prazo_entrega &&
+                      tempoEditado !== '' &&
+                      Number.isInteger(dias) &&
+                      dias >= 0 &&
+                      dias <= 365
+                    ) {
+                      const prev = subtrairDiasUteis(pedido.prazo_entrega, dias);
+                      if (prev) {
+                        return (
+                          <div className="at-muted at-meta-xs at-num">
+                            Nova entrada prevista: {formatarData(prev)} (seg–sex)
+                          </div>
+                        );
+                      }
+                    }
+                    return null;
+                  })()}
+                  {erroTempo && (
+                    <Callout variant="danger" role="alert">
+                      {erroTempo}
+                    </Callout>
+                  )}
+                  <div className="at-detalhe-tempo-edit__acoes">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      loading={salvandoTempo}
+                      disabled={salvandoTempo}
+                      onClick={async () => {
+                        const valorInt = Number(tempoEditado);
+                        if (
+                          tempoEditado === '' ||
+                          !Number.isInteger(valorInt) ||
+                          valorInt < 0 ||
+                          valorInt > 365
+                        ) {
+                          setErroTempo('Informe um inteiro entre 0 e 365 dias úteis.');
+                          return;
+                        }
+                        setErroTempo('');
+                        setSalvandoTempo(true);
+                        try {
+                          await onAtualizarTempoProducao(pedido, valorInt);
+                          setEditandoTempo(false);
+                        } catch (err) {
+                          setErroTempo(
+                            err.response?.data?.detail ||
+                              'Não foi possível atualizar o tempo estimado.',
+                          );
+                        } finally {
+                          setSalvandoTempo(false);
+                        }
+                      }}
+                    >
+                      Salvar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={salvandoTempo}
+                      onClick={() => {
+                        setEditandoTempo(false);
+                        setErroTempo('');
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
             <div className="at-card">
               <div className="at-muted">Financeiro</div>

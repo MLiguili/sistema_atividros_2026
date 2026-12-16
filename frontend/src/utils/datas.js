@@ -64,3 +64,42 @@ export function adicionarDiasUteis(dataIso, diasUteis) {
 
   return formatarDataIsoLocal(cursor);
 }
+
+/**
+ * Subtrai uma quantidade de dias úteis (segunda a sexta-feira) de uma data ISO YYYY-MM-DD.
+ *
+ * @param {string} dataIso Data-base no formato YYYY-MM-DD.
+ * @param {number|string} diasUteis Quantidade inteira não negativa de dias úteis.
+ * @returns {string} Data resultante em YYYY-MM-DD ou string vazia se a entrada for inválida.
+ */
+export function subtrairDiasUteis(dataIso, diasUteis) {
+  if (!dataIso || !/^\d{4}-\d{2}-\d{2}$/.test(String(dataIso))) {
+    return '';
+  }
+
+  const quantidade = Number(diasUteis);
+  if (!Number.isInteger(quantidade) || quantidade < 0) {
+    return '';
+  }
+
+  const [ano, mes, dia] = String(dataIso).split('-').map(Number);
+  const cursor = new Date(ano, mes - 1, dia);
+  if (
+    cursor.getFullYear() !== ano ||
+    cursor.getMonth() !== mes - 1 ||
+    cursor.getDate() !== dia
+  ) {
+    return '';
+  }
+
+  let restantes = quantidade;
+  while (restantes > 0) {
+    cursor.setDate(cursor.getDate() - 1);
+    const diaSemana = cursor.getDay();
+    if (diaSemana !== 0 && diaSemana !== 6) {
+      restantes -= 1;
+    }
+  }
+
+  return formatarDataIsoLocal(cursor);
+}

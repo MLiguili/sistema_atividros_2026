@@ -3,7 +3,8 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -25,6 +26,7 @@ from app.models.pedido import (
 )
 from app.schemas.calculadora import EntradaCalculoQuadro, EntradaCalculoVidroAvulso, MolduraEntrada
 from app.schemas.pedido import (
+    AtualizarTempoProducaoPedido,
     ConfirmarBaixaEstoque,
     CriarItemPedido,
     CriarPagamentoPedido,
@@ -35,7 +37,7 @@ from app.schemas.pedido import (
     RespostaPrevisaoBaixa,
 )
 from app.services.calculadora import arredondar_2, arredondar_4, calcular_quadro, calcular_vidro_avulso
-from app.services.datas import adicionar_dias_uteis, obter_data_atual_loja
+from app.services.datas import adicionar_dias_uteis, obter_data_atual_loja, subtrair_dias_uteis
 from app.services.sequencia import gerar_numero_pedido
 
 logger = logging.getLogger(__name__)
@@ -392,6 +394,9 @@ async def criar_novo_pedido(dados: CriarPedido, db: AsyncSession) -> Pedido:
         status_financeiro=StatusFinanceiro.sem_pagamento,
         data_validade_orcamento=validade,
         prazo_entrega=prazo_entrega,
+        tempo_estimado_producao_dias=dados.tempo_estimado_producao_dias,
+        movido_automaticamente_fila=False,
+        fila_automatica_suprimida=False,
         endereco_entrega=dados.endereco_entrega,
         frete=arredondar_2(dados.frete),
         desconto_valor=arredondar_2(dados.desconto_valor),
@@ -436,6 +441,8 @@ async def atualizar_pedido_rascunho(pedido_id: int, dados: CriarPedido, db: Asyn
         raise HTTPException(status_code=404, detail="Cliente não encontrado")
 
     hoje_loja = obter_data_atual_loja()
+    prazo_anterior = pedido.prazo_entrega
+    tempo_anterior = pedido.tempo_estimado_producao_dias
     pedido.cliente_id = dados.cliente_id
     pedido.data_validade_orcamento = dados.data_validade_orcamento or pedido.data_validade_orcamento
     pedido.prazo_entrega = resolver_prazo_entrega(
@@ -443,6 +450,10 @@ async def atualizar_pedido_rascunho(pedido_id: int, dados: CriarPedido, db: Asyn
         dados.prazo_entrega_dias_uteis,
         hoje_loja,
     )
+    pedido.tempo_estimado_producao_dias = dados.tempo_estimado_producao_dias
+    if pedido.prazo_entrega != prazo_anterior or pedido.tempo_estimado_producao_dias != tempo_anterior:
+        pedido.fila_automatica_suprimida = False
+        pedido.movido_automaticamente_fila = False
     pedido.endereco_entrega = dados.endereco_entrega
     pedido.frete = arredondar_2(dados.frete)
     pedido.desconto_valor = arredondar_2(dados.desconto_valor)
@@ -462,6 +473,40 @@ async def atualizar_pedido_rascunho(pedido_id: int, dados: CriarPedido, db: Asyn
     recalcular_totais_e_status_financeiro(pedido, itens=novos_itens)
     await db.commit()
     return await carregar_pedido_completo(pedido.id, db)
+
+
+def _aplicar_promocao_automatica_se_elegivel(pedido: Pedido, db: AsyncSession) -> bool:
+    """
+    Promove imediatamente para Na Fila se o pedido confirmado estiver pendente e na janela de produção.
+    """
+    if (
+        pedido.status_geral != StatusGeral.confirmado
+        or pedido.status_producao != StatusProducao.pendente
+        or pedido.prazo_entrega is None
+        or pedido.fila_automatica_suprimida
+    ):
+        return False
+
+    hoje_loja = obter_data_atual_loja()
+    data_entrada = subtrair_dias_uteis(pedido.prazo_entrega, pedido.tempo_estimado_producao_dias)
+    if hoje_loja < data_entrada:
+        return False
+
+    pedido.status_producao = StatusProducao.na_fila
+    pedido.movido_automaticamente_fila = True
+    db.add(
+        PedidoEvento(
+            pedido_id=pedido.id,
+            eixo=Eixo.producao,
+            status_anterior=StatusProducao.pendente.value,
+            status_novo=StatusProducao.na_fila.value,
+            observacao=(
+                f"Movido automaticamente para Na Fila (tempo estimado de "
+                f"{pedido.tempo_estimado_producao_dias} dia(s) útil(eis) até o prazo)"
+            ),
+        )
+    )
+    return True
 
 
 async def atualizar_status_pedido(
@@ -511,14 +556,25 @@ async def atualizar_status_pedido(
         pedido.status_geral = StatusGeral(novo_status)
         if novo_status == StatusGeral.confirmado.value:
             recalcular_totais_e_status_financeiro(pedido)
-        elif novo_status == StatusGeral.cancelado.value and Decimal(str(pedido.valor_pago)) > Decimal("0.00"):
-            aviso_estorno = (
-                f"Cancelado com valor pago de R$ {Decimal(str(pedido.valor_pago)):.2f}: estorno pendente."
-            )
-            obs_evento = f"{obs_evento} | {aviso_estorno}" if obs_evento else aviso_estorno
-            logger.warning("Pedido %s cancelado requerendo estorno de R$ %s", pedido.numero_pedido, pedido.valor_pago)
+        elif novo_status == StatusGeral.cancelado.value:
+            pedido.movido_automaticamente_fila = False
+            if Decimal(str(pedido.valor_pago)) > Decimal("0.00"):
+                aviso_estorno = (
+                    f"Cancelado com valor pago de R$ {Decimal(str(pedido.valor_pago)):.2f}: estorno pendente."
+                )
+                obs_evento = f"{obs_evento} | {aviso_estorno}" if obs_evento else aviso_estorno
+                logger.warning("Pedido %s cancelado requerendo estorno de R$ %s", pedido.numero_pedido, pedido.valor_pago)
     else:
         pedido.status_producao = StatusProducao(novo_status)
+        if (
+            status_atual == StatusProducao.na_fila.value
+            and novo_status in (StatusProducao.pendente.value, StatusProducao.aguardando_material.value)
+        ):
+            pedido.movido_automaticamente_fila = False
+            pedido.fila_automatica_suprimida = True
+        elif novo_status == StatusProducao.na_fila.value:
+            pedido.movido_automaticamente_fila = False
+            pedido.fila_automatica_suprimida = False
 
     evento = PedidoEvento(
         pedido_id=pedido.id,
@@ -528,8 +584,115 @@ async def atualizar_status_pedido(
         observacao=obs_evento,
     )
     db.add(evento)
+    if eixo == Eixo.geral and novo_status == StatusGeral.confirmado.value:
+        _aplicar_promocao_automatica_se_elegivel(pedido, db)
     await db.commit()
     return await carregar_pedido_completo(pedido.id, db)
+
+
+async def atualizar_tempo_producao_pedido(
+    pedido_id: int,
+    dados: AtualizarTempoProducaoPedido,
+    db: AsyncSession,
+) -> Pedido:
+    """
+    Ajusta o tempo estimado de produção (dias úteis) em rascunho ou confirmado e reavalia fila automática.
+    """
+    pedido = await carregar_pedido_completo(pedido_id, db)
+    if pedido.status_geral not in (StatusGeral.rascunho, StatusGeral.confirmado):
+        raise HTTPException(
+            status_code=400,
+            detail="Tempo estimado de produção só pode ser alterado em pedidos em rascunho ou confirmado.",
+        )
+
+    anterior = pedido.tempo_estimado_producao_dias
+    novo_valor = dados.tempo_estimado_producao_dias
+    if novo_valor != anterior:
+        pedido.tempo_estimado_producao_dias = novo_valor
+        pedido.fila_automatica_suprimida = False
+        status_prod = pedido.status_producao.value
+        db.add(
+            PedidoEvento(
+                pedido_id=pedido.id,
+                eixo=Eixo.producao,
+                status_anterior=status_prod,
+                status_novo=status_prod,
+                observacao=(
+                    f"Tempo estimado de produção ajustado de {anterior} para {novo_valor} dia(s) útil(eis)"
+                ),
+            )
+        )
+
+    _aplicar_promocao_automatica_se_elegivel(pedido, db)
+    await db.commit()
+    return await carregar_pedido_completo(pedido.id, db)
+
+
+async def sincronizar_fila_automatica_pedidos(db: AsyncSession) -> int:
+    """
+    Promove de forma idempotente pedidos confirmados pendentes cujo prazo atingiu a janela de produção.
+    Usa UPDATE condicional atômico verificado por rowcount == 1 para impedir eventos duplicados.
+    """
+    candidatos = (
+        await db.execute(
+            select(Pedido.id, Pedido.prazo_entrega, Pedido.tempo_estimado_producao_dias).where(
+                Pedido.status_geral == StatusGeral.confirmado,
+                Pedido.status_producao == StatusProducao.pendente,
+                Pedido.prazo_entrega.is_not(None),
+                Pedido.fila_automatica_suprimida.is_(False),
+            )
+        )
+    ).all()
+
+    hoje_loja = obter_data_atual_loja()
+    elegiveis = [
+        (pid, tempo)
+        for pid, prazo, tempo in candidatos
+        if hoje_loja >= subtrair_dias_uteis(prazo, tempo)
+    ]
+    if not elegiveis:
+        return 0
+
+    for tentativa in range(3):
+        movidos = 0
+        agora = datetime.now(UTC)
+        try:
+            for pid, tempo in elegiveis:
+                res = await db.execute(
+                    update(Pedido)
+                    .where(
+                        Pedido.id == pid,
+                        Pedido.status_geral == StatusGeral.confirmado,
+                        Pedido.status_producao == StatusProducao.pendente,
+                        Pedido.fila_automatica_suprimida.is_(False),
+                    )
+                    .values(
+                        status_producao=StatusProducao.na_fila,
+                        movido_automaticamente_fila=True,
+                        atualizado_em=agora,
+                    )
+                )
+                if res.rowcount == 1:
+                    movidos += 1
+                    db.add(
+                        PedidoEvento(
+                            pedido_id=pid,
+                            eixo=Eixo.producao,
+                            status_anterior=StatusProducao.pendente.value,
+                            status_novo=StatusProducao.na_fila.value,
+                            observacao=(
+                                f"Movido automaticamente para Na Fila (tempo estimado de "
+                                f"{tempo} dia(s) útil(eis) até o prazo)"
+                            ),
+                        )
+                    )
+            await db.commit()
+            return movidos
+        except OperationalError:
+            await db.rollback()
+            if tentativa == 2:
+                raise
+    return 0
 
 
 async def registrar_pagamento_pedido(
@@ -593,6 +756,7 @@ async def registrar_pagamento_pedido(
             observacao=obs_fin,
         )
     )
+    _aplicar_promocao_automatica_se_elegivel(pedido, db)
     logger.info("Pagamento registrado no pedido %s: R$ %s (%s)", pedido.numero_pedido, valor_pag, dados.forma_pagamento.value)
     await db.commit()
     return await carregar_pedido_completo(pedido.id, db)
@@ -916,6 +1080,7 @@ async def realizar_baixa_estoque_assistida(
             logger.warning("Ruptura na baixa pedido %s: %s", pedido.numero_pedido, msg)
 
     pedido.status_producao = StatusProducao.em_producao
+    pedido.movido_automaticamente_fila = False
 
     materiais_compra = _coletar_materiais_para_compra(pedido)
     for msg_compra in materiais_compra:

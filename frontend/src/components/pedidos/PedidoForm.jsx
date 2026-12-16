@@ -16,6 +16,7 @@ import {
   VALIDADE_PADRAO_DIAS_UTEIS,
   adicionarDiasUteis,
   obterDataHojeIsoLocal,
+  subtrairDiasUteis,
 } from '../../utils/datas';
 
 /**
@@ -56,6 +57,7 @@ const PedidoForm = ({
   const [modoPrazo, setModoPrazo] = useState('data');
   const [prazoEntrega, setPrazoEntrega] = useState('');
   const [prazoDiasUteis, setPrazoDiasUteis] = useState('');
+  const [tempoProducaoDias, setTempoProducaoDias] = useState('3');
   const [validadeOrcamento, setValidadeOrcamento] = useState('');
   const [validadeEditadaManual, setValidadeEditadaManual] = useState(false);
   const [enderecoEntrega, setEnderecoEntrega] = useState('');
@@ -86,6 +88,7 @@ const PedidoForm = ({
     if (pedidoEdicao) {
       setClienteId(String(pedidoEdicao.cliente_id || ''));
       setPrazoEntrega(pedidoEdicao.prazo_entrega || '');
+      setTempoProducaoDias(String(pedidoEdicao.tempo_estimado_producao_dias ?? 3));
       setValidadeOrcamento(pedidoEdicao.data_validade_orcamento || '');
       setEnderecoEntrega(pedidoEdicao.endereco_entrega || '');
       setFrete(String(pedidoEdicao.frete ?? '0'));
@@ -114,6 +117,7 @@ const PedidoForm = ({
     } else {
       setClienteId('');
       setPrazoEntrega('');
+      setTempoProducaoDias('3');
       setValidadeOrcamento(validadePadraoSugerida);
       setEnderecoEntrega('');
       setFrete('0');
@@ -139,6 +143,43 @@ const PedidoForm = ({
 
   const totais = calcularTotaisPreviewPedido(itens, frete, descontoValor, descontoTipo);
   const temItemAbaixo = itens.some((i) => Number(i.preco_unitario) < Number(i.valor_sugerido || 0));
+
+  const prazoEfetivoIso = (() => {
+    if (modoPrazo === 'dias_uteis') {
+      const diasNum = Number(prazoDiasUteis);
+      if (Number.isInteger(diasNum) && diasNum >= 1 && diasNum <= 365) {
+        return adicionarDiasUteis(dataHojeBase, diasNum);
+      }
+      return '';
+    }
+    return prazoEntrega || '';
+  })();
+
+  const tempoProducaoValido =
+    tempoProducaoDias !== '' &&
+    Number.isInteger(Number(tempoProducaoDias)) &&
+    Number(tempoProducaoDias) >= 0 &&
+    Number(tempoProducaoDias) <= 365;
+
+  const dataEntradaFilaPrevista =
+    prazoEfetivoIso && tempoProducaoValido
+      ? subtrairDiasUteis(prazoEfetivoIso, Number(tempoProducaoDias))
+      : '';
+
+  const hintTempoProducao = (() => {
+    if (!tempoProducaoValido) {
+      return 'Informe um número inteiro entre 0 e 365 dias úteis.';
+    }
+    if (!prazoEfetivoIso) {
+      return 'Defina um prazo de entrega para ativar a entrada automática em Na Fila.';
+    }
+    if (dataEntradaFilaPrevista && dataEntradaFilaPrevista <= dataHojeBase) {
+      return 'Com este prazo, entra imediatamente em Na Fila ao confirmar';
+    }
+    return dataEntradaFilaPrevista
+      ? `Entra automaticamente em Na Fila em ${formatarData(dataEntradaFilaPrevista)} (seg–sex)`
+      : '';
+  })();
 
   const criarClienteRapido = async (e) => {
     e.preventDefault();
@@ -197,6 +238,12 @@ const PedidoForm = ({
       prazoEntregaPayload = prazoEntrega || null;
     }
 
+    const tempoProducaoPayload = tempoProducaoDias === '' ? 3 : Number(tempoProducaoDias);
+    if (!Number.isInteger(tempoProducaoPayload) || tempoProducaoPayload < 0 || tempoProducaoPayload > 365) {
+      setErro('Informe um tempo estimado de produção inteiro entre 0 e 365 dias úteis.');
+      return;
+    }
+
     setSalvando(true);
     try {
       const payload = {
@@ -204,6 +251,7 @@ const PedidoForm = ({
         data_validade_orcamento: validadeOrcamento || null,
         prazo_entrega: prazoEntregaPayload,
         prazo_entrega_dias_uteis: prazoDiasPayload,
+        tempo_estimado_producao_dias: tempoProducaoPayload,
         endereco_entrega: enderecoEntrega.trim() || null,
         frete: Number(frete || 0),
         desconto_valor: Number(descontoValor || 0),
@@ -301,7 +349,7 @@ const PedidoForm = ({
             </Button>
           </div>
 
-          <div className="at-grid-3">
+          <div className="at-grid-2">
             <Field
               id="ped-validade"
               label="Validade do Orçamento"
@@ -318,6 +366,18 @@ const PedidoForm = ({
                 }}
               />
             </Field>
+            <Field id="ped-endereco" label="Endereço de Entrega" optional>
+              <input
+                id="ped-endereco"
+                className="at-input"
+                placeholder="Retirada ou endereço"
+                value={enderecoEntrega}
+                onChange={(e) => setEnderecoEntrega(e.target.value)}
+              />
+            </Field>
+          </div>
+
+          <div className="at-grid-2">
             <Field
               id={modoPrazo === 'data' ? 'ped-prazo' : 'ped-prazo-dias'}
               label="Prazo de Entrega"
@@ -375,13 +435,21 @@ const PedidoForm = ({
                 />
               )}
             </Field>
-            <Field id="ped-endereco" label="Endereço de Entrega" optional>
+            <Field
+              id="ped-tempo-producao"
+              label="Tempo Estimado de Produção (dias úteis)"
+              optional
+              hint={hintTempoProducao}
+            >
               <input
-                id="ped-endereco"
-                className="at-input"
-                placeholder="Retirada ou endereço"
-                value={enderecoEntrega}
-                onChange={(e) => setEnderecoEntrega(e.target.value)}
+                id="ped-tempo-producao"
+                type="number"
+                min="0"
+                max="365"
+                step="1"
+                className="at-input at-num"
+                value={tempoProducaoDias}
+                onChange={(e) => setTempoProducaoDias(e.target.value)}
               />
             </Field>
           </div>
