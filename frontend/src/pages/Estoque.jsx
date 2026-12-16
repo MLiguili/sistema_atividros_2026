@@ -14,6 +14,8 @@ import Callout from '../components/ui/Callout';
 import ModalEntradaChapas from '../components/estoque/ModalEntradaChapas';
 import ModalAjusteM2 from '../components/estoque/ModalAjusteM2';
 import CalculadoraCustoBarra from '../components/estoque/CalculadoraCustoBarra';
+import FotoMolduraField, { CelulaCodigoMoldura } from '../components/estoque/FotoMolduraField';
+import { limparCacheBaseOperacao } from '../services/baseOperacaoPedidosCache';
 import { formatarAreaM2, formatarMoeda } from '../utils/formatadores';
 
 const ABAS = [
@@ -78,6 +80,7 @@ const Estoque = () => {
   const [itemExcluir, setItemExcluir] = useState(null);
   const [itemChapas, setItemChapas] = useState(null);
   const [itemAjusteM2, setItemAjusteM2] = useState(null);
+  const [arquivoFotoPendente, setArquivoFotoPendente] = useState(null);
 
   const carregarDados = useCallback(async () => {
     setCarregando(true);
@@ -116,6 +119,7 @@ const Estoque = () => {
 
   const abrirCriar = () => {
     setEditando(null);
+    setArquivoFotoPendente(null);
     setForm({ ...FORM_PADRAO[abaAtiva] });
     setErroForm('');
     setModalFormAberto(true);
@@ -123,6 +127,7 @@ const Estoque = () => {
 
   const abrirEditar = (item) => {
     setEditando(item);
+    setArquivoFotoPendente(null);
     setErroForm('');
     const base = { ...FORM_PADRAO[abaAtiva] };
     Object.keys(base).forEach((k) => {
@@ -169,11 +174,31 @@ const Estoque = () => {
 
       if (editando) {
         await api.put(`/estoque/${abaAtiva}/${editando.id}`, payload);
+        if (abaAtiva === 'molduras') limparCacheBaseOperacao();
         notificar('Item atualizado com sucesso.');
       } else {
-        await api.post(`/estoque/${abaAtiva}`, payload);
-        notificar('Item cadastrado com sucesso.');
+        const respCriado = await api.post(`/estoque/${abaAtiva}`, payload);
+        if (abaAtiva === 'molduras') limparCacheBaseOperacao();
+        if (abaAtiva === 'molduras' && arquivoFotoPendente && respCriado.data?.id) {
+          try {
+            const formData = new FormData();
+            formData.append('arquivo', arquivoFotoPendente);
+            await api.post(`/estoque/molduras/${respCriado.data.id}/foto`, formData, {
+              headers: { 'Content-Type': undefined },
+            });
+            notificar('Moldura e foto oficial cadastradas com sucesso.');
+          } catch (errFoto) {
+            notificar(
+              errFoto.response?.data?.detail ||
+                'Moldura cadastrada, mas falhou o envio da foto. Edite o item para reenviar.',
+              'warning',
+            );
+          }
+        } else {
+          notificar('Item cadastrado com sucesso.');
+        }
       }
+      setArquivoFotoPendente(null);
       setModalFormAberto(false);
       carregarDados();
     } catch (err) {
@@ -224,7 +249,7 @@ const Estoque = () => {
 
   const colunasPorAba = {
     molduras: [
-      { key: 'codigo', header: 'Código', render: (r) => <strong className="at-mono at-code-nowrap">{r.codigo}</strong> },
+      { key: 'codigo', header: 'Código', render: (r) => <CelulaCodigoMoldura moldura={r} /> },
       { key: 'cor', header: 'Cor' },
       { key: 'barra', header: 'Barra / Largura', numeric: true, render: (r) => `${r.tamanho_barra}m · ${r.largura_barra}cm` },
       { key: 'preco_custo', header: 'Custo (R$/m)', numeric: true, render: (r) => `${formatarMoeda(r.preco_custo)}/m` },
@@ -453,6 +478,18 @@ const Estoque = () => {
                   />
                 </Field>
               </div>
+              <FotoMolduraField
+                molduraEditando={editando}
+                arquivoPendente={arquivoFotoPendente}
+                onArquivoPendenteChange={setArquivoFotoPendente}
+                onMolduraAtualizada={(atualizada) => {
+                  setEditando(atualizada);
+                  setItens((lista) =>
+                    lista.map((m) => (m.id === atualizada.id ? atualizada : m)),
+                  );
+                }}
+                disabled={salvando}
+              />
               <div className="at-grid-2">
                 <Field id="est-custo" label="Preço de Custo (R$/m)" required>
                   <input

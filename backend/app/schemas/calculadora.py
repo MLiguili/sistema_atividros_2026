@@ -69,6 +69,8 @@ class DimensaoMolduraCalculada(BaseModel):
     perimetro_seco_m: Decimal
     perda_45_m: Decimal
     metragem_total_m: Decimal
+    metragem_comercial_m: Decimal
+    metragem_consumo_m: Decimal
     barras_sugeridas: int
 
 
@@ -81,6 +83,12 @@ class DimensoesQuadro(BaseModel):
     vidro: Medida2D
     molduras: list[DimensaoMolduraCalculada]
     quadro_final: Medida2D
+    possui_paspatour: bool = False
+    tamanho_paspatour_cm: Decimal = Decimal("0.00")
+    possui_vidro: bool = False
+    vidro_tipo: str | None = None
+    possui_fundo: bool = False
+    fundo_tipo: str | None = None
 
 
 class AreasCalculo(BaseModel):

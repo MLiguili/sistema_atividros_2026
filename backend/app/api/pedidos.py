@@ -6,14 +6,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db.session import obter_db
 from app.models.cliente import Cliente
-from app.models.pedido import Pedido, PedidoAnexo, PedidoEvento, StatusGeral, StatusProducao
+from app.models.estoque import Moldura
+from app.models.pedido import (
+    ItemPedido,
+    ItemPedidoMoldura,
+    Pedido,
+    PedidoAnexo,
+    PedidoEvento,
+    StatusGeral,
+    StatusProducao,
+)
 from app.schemas.pedido import (
     AtualizarStatusPedido,
+    AtualizarTempoProducaoPedido,
     ConfirmarBaixaEstoque,
     ContadoresStatusGeral,
     CriarPagamentoPedido,
     CriarPedido,
     EstornarPagamentoPedido,
+    MolduraResumoPedido,
     RespostaBaixaEstoque,
     RespostaEventoPedido,
     RespostaPagamentoPedido,
@@ -30,6 +41,7 @@ from app.services.gerador_pdf import gerar_binary_pdf
 from app.services.pedido import (
     atualizar_pedido_rascunho,
     atualizar_status_pedido,
+    atualizar_tempo_producao_pedido,
     carregar_pedido_completo,
     criar_novo_pedido,
     estornar_pagamento_pedido,
@@ -38,6 +50,7 @@ from app.services.pedido import (
     opcoes_carregamento_pedido_resumo,
     realizar_baixa_estoque_assistida,
     registrar_pagamento_pedido,
+    sincronizar_fila_automatica_pedidos,
 )
 
 router = APIRouter(prefix="/pedidos", tags=["pedidos"])
@@ -138,6 +151,8 @@ async def listar_pedidos_paginado(
         itens = []
         tem_mais = offset < total_filtrado
     else:
+        if status_geral == StatusGeral.confirmado:
+            await sincronizar_fila_automatica_pedidos(db)
         subq_capa = (
             select(PedidoAnexo.id)
             .where(PedidoAnexo.pedido_id == Pedido.id, PedidoAnexo.eh_capa.is_(True))
@@ -155,8 +170,47 @@ async def listar_pedidos_paginado(
         )
         stmt_itens = stmt_itens.order_by(Pedido.criado_em.desc(), Pedido.id.desc()).limit(limit).offset(offset)
         linhas = (await db.execute(stmt_itens)).unique().all()
+        mapa_molduras: dict[int, list[MolduraResumoPedido]] = {}
+        pedido_ids = [pedido.id for pedido, _ in linhas]
+        if pedido_ids:
+            stmt_molduras = (
+                select(
+                    ItemPedido.pedido_id,
+                    Moldura.id,
+                    Moldura.codigo,
+                    Moldura.caminho_miniatura,
+                )
+                .select_from(ItemPedidoMoldura)
+                .join(ItemPedido, ItemPedidoMoldura.item_pedido_id == ItemPedido.id)
+                .join(Moldura, ItemPedidoMoldura.moldura_id == Moldura.id)
+                .where(ItemPedido.pedido_id.in_(pedido_ids))
+                .order_by(
+                    ItemPedido.pedido_id.asc(),
+                    ItemPedido.id.asc(),
+                    ItemPedidoMoldura.ordem.asc(),
+                )
+            )
+            vistas: set[tuple[int, int]] = set()
+            for ped_id, mold_id, codigo, caminho_min in (await db.execute(stmt_molduras)).all():
+                chave = (ped_id, mold_id)
+                if chave in vistas:
+                    continue
+                vistas.add(chave)
+                mapa_molduras.setdefault(ped_id, []).append(
+                    MolduraResumoPedido(
+                        moldura_id=mold_id,
+                        codigo=codigo,
+                        url_miniatura=f"/estoque/molduras/{mold_id}/miniatura" if caminho_min else None,
+                    )
+                )
+
         itens = [
-            RespostaPedidoListagem.model_validate(pedido).model_copy(update={"capa_anexo_id": capa_id})
+            RespostaPedidoListagem.model_validate(pedido).model_copy(
+                update={
+                    "capa_anexo_id": capa_id,
+                    "molduras_resumo": mapa_molduras.get(pedido.id, []),
+                }
+            )
             for pedido, capa_id in linhas
         ]
         tem_mais = (offset + len(itens)) < total_filtrado
@@ -183,6 +237,8 @@ async def listar_pedidos(
     """
     Lista pedidos com filtros server-side por cliente, status e busca textual.
     """
+    if status_geral in (None, StatusGeral.confirmado):
+        await sincronizar_fila_automatica_pedidos(db)
     stmt = _aplicar_filtros_pedidos(
         select(Pedido).options(*opcoes_carregamento_pedido()),
         cliente_id=cliente_id,
@@ -218,6 +274,19 @@ async def atualizar_pedido(
     Atualiza um pedido enquanto estiver no estado 'rascunho'.
     """
     return await atualizar_pedido_rascunho(pedido_id, obj_in, db)
+
+
+@router.patch("/{pedido_id}/tempo-producao", response_model=RespostaPedido)
+async def atualizar_tempo_producao(
+    pedido_id: int,
+    obj_in: AtualizarTempoProducaoPedido,
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_atual),
+):
+    """
+    Ajusta o tempo estimado de produção em dias úteis (rascunho ou confirmado) e reavalia entrada automática em Na Fila.
+    """
+    return await atualizar_tempo_producao_pedido(pedido_id, obj_in, db)
 
 
 @router.delete("/{pedido_id}", status_code=status.HTTP_204_NO_CONTENT)

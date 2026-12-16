@@ -188,4 +188,95 @@ describe('PedidoDetalhe, ToastRegion top-layer (#20) e Nome Completo (#23 item 4
       HTMLElement.prototype.matches = originalMatches;
     }
   });
+
+  it('exibe e edita tempo estimado de produção em pedido confirmado no PedidoDetalhe e oculta edição em entregue (#46)', async () => {
+    const user = userEvent.setup();
+    const onAtualizarTempoProducao = vi.fn().mockResolvedValue({});
+
+    const { rerender } = render(
+      <ProvedorToast>
+        <PedidoDetalhe
+          open
+          onClose={vi.fn()}
+          pedido={{
+            id: 50,
+            cliente_id: 1,
+            numero_pedido: '202600050',
+            status_geral: 'confirmado',
+            status_producao: 'pendente',
+            status_financeiro: 'sem_pagamento',
+            prazo_entrega: '2026-12-21',
+            tempo_estimado_producao_dias: 3,
+            data_entrada_fila_prevista: '2026-12-16',
+            valor_total: 200,
+            saldo_devedor: 200,
+            valor_pago: 0,
+            criado_em: '2026-12-10T10:00:00Z',
+            cliente: { nome: 'Laura', sobrenome: 'Tempo' },
+            itens: [],
+            pagamentos: [],
+            eventos: [],
+          }}
+          onEditarRascunho={vi.fn()}
+          onAbrirBaixa={vi.fn()}
+          onAbrirPagamento={vi.fn()}
+          onMudarStatus={vi.fn()}
+          onBaixarPdf={vi.fn()}
+          onExcluirPedido={vi.fn()}
+          onAtualizarTempoProducao={onAtualizarTempoProducao}
+        />
+        <ToastRegion />
+      </ProvedorToast>,
+    );
+
+    expect(screen.getByText(/Produção est\.: 3 dias úteis/i)).toBeInTheDocument();
+    expect(screen.getByText(/Entrada na fila: 16\/12\/2026/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /ajustar tempo/i }));
+    const inputTempo = screen.getByLabelText('Tempo estimado de produção (dias úteis)');
+    await user.clear(inputTempo);
+    await user.type(inputTempo, '5');
+    expect(screen.getByText(/Nova entrada prevista: 14\/12\/2026/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(onAtualizarTempoProducao).toHaveBeenCalledWith(expect.objectContaining({ id: 50 }), 5));
+
+    rerender(
+      <ProvedorToast>
+        <PedidoDetalhe
+          open
+          onClose={vi.fn()}
+          pedido={{
+            id: 50,
+            cliente_id: 1,
+            numero_pedido: '202600050',
+            status_geral: 'entregue',
+            status_producao: 'pronto_entrega',
+            status_financeiro: 'pago_total',
+            prazo_entrega: '2026-12-21',
+            tempo_estimado_producao_dias: 5,
+            data_entrada_fila_prevista: '2026-12-14',
+            valor_total: 200,
+            saldo_devedor: 0,
+            valor_pago: 200,
+            criado_em: '2026-12-10T10:00:00Z',
+            cliente: { nome: 'Laura', sobrenome: 'Tempo' },
+            itens: [],
+            pagamentos: [],
+            eventos: [],
+          }}
+          onEditarRascunho={vi.fn()}
+          onAbrirBaixa={vi.fn()}
+          onAbrirPagamento={vi.fn()}
+          onMudarStatus={vi.fn()}
+          onBaixarPdf={vi.fn()}
+          onExcluirPedido={vi.fn()}
+          onAtualizarTempoProducao={onAtualizarTempoProducao}
+        />
+        <ToastRegion />
+      </ProvedorToast>,
+    );
+
+    expect(screen.queryByRole('button', { name: /ajustar tempo/i })).not.toBeInTheDocument();
+  });
 });

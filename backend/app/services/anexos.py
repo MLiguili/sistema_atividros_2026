@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
@@ -33,6 +34,35 @@ _BRANDS_MP4 = {
     b"M4V ",
     b"dash",
 }
+
+_MIME_POR_EXTENSAO = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
+@dataclass(frozen=True)
+class ImagemProcessada:
+    """
+    Resultado do processamento seguro de uma imagem com miniatura WebP gerada em disco.
+    """
+
+    caminho_arquivo: str
+    caminho_miniatura: str
+    mime_type: str
+    tamanho_bytes: int
+    largura: int
+    altura: int
+
+
+def inferir_mime_por_extensao(caminho_relativo: str) -> str:
+    """
+    Infere o MIME type seguro de imagem a partir da extensão persistida no disco.
+    """
+    ext = Path(caminho_relativo).suffix.lower()
+    return _MIME_POR_EXTENSAO.get(ext, "application/octet-stream")
 
 
 def detectar_tipo_e_extensao(cabecalho: bytes) -> tuple[TipoAnexo, str, str]:
@@ -108,6 +138,94 @@ def _gerar_miniatura_sincrona(caminho_origem: Path, caminho_miniatura: Path) -> 
         caminho_miniatura.parent.mkdir(parents=True, exist_ok=True)
         img.save(caminho_miniatura, format="WEBP", quality=80, method=4)
         return int(largura), int(altura)
+
+
+async def _gravar_upload_em_disco(
+    arquivo: UploadFile,
+    primeiro_chunk: bytes,
+    rel_arquivo: str,
+    limite_bytes: int,
+    tipo_rotulo: str,
+) -> int:
+    """
+    Grava upload em streaming no diretório de destino respeitando o limite máximo de bytes.
+    """
+    caminho_abs = resolver_caminho_upload(rel_arquivo)
+    caminho_abs.parent.mkdir(parents=True, exist_ok=True)
+    tamanho_total = 0
+
+    with caminho_abs.open("wb") as destino:
+        chunk = primeiro_chunk
+        while chunk:
+            tamanho_total += len(chunk)
+            if tamanho_total > limite_bytes:
+                limite_mb = limite_bytes // (1024 * 1024)
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail=f"Arquivo excede o limite de {limite_mb} MB para {tipo_rotulo}.",
+                )
+            destino.write(chunk)
+            chunk = await arquivo.read(CHUNK_LEITURA_BYTES)
+
+    return tamanho_total
+
+
+async def processar_upload_imagem_com_miniatura(
+    arquivo: UploadFile,
+    subdiretorio_rel: str,
+) -> ImagemProcessada:
+    """
+    Valida upload exclusivo de imagem por magic bytes/teto 10 MB, salva original e gera miniatura WebP <= 480px.
+    """
+    primeiro_chunk = await arquivo.read(CHUNK_LEITURA_BYTES)
+    if not primeiro_chunk:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Arquivo vazio não pode ser enviado.",
+        )
+
+    tipo, extensao, mime_type = detectar_tipo_e_extensao(primeiro_chunk)
+    if tipo != TipoAnexo.imagem:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Formato de imagem não suportado. Envie JPG, PNG ou WebP.",
+        )
+
+    prefixo = subdiretorio_rel.strip("/")
+    rel_arquivo = f"{prefixo}/{uuid4().hex}{extensao}"
+    rel_miniatura = f"{prefixo}/thumbs/{uuid4().hex}.webp"
+    caminho_abs = resolver_caminho_upload(rel_arquivo)
+    caminho_miniatura_abs = resolver_caminho_upload(rel_miniatura)
+
+    try:
+        tamanho_total = await _gravar_upload_em_disco(
+            arquivo,
+            primeiro_chunk,
+            rel_arquivo,
+            LIMITE_IMAGEM_BYTES,
+            "imagem",
+        )
+        try:
+            largura, altura = await asyncio.to_thread(
+                _gerar_miniatura_sincrona, caminho_abs, caminho_miniatura_abs
+            )
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Imagem inválida ou corrompida.",
+            ) from exc
+
+        return ImagemProcessada(
+            caminho_arquivo=rel_arquivo,
+            caminho_miniatura=rel_miniatura,
+            mime_type=mime_type,
+            tamanho_bytes=tamanho_total,
+            largura=largura,
+            altura=altura,
+        )
+    except Exception:
+        remover_arquivos_fisicos([rel_arquivo, rel_miniatura])
+        raise
 
 
 async def _obter_pedido_para_anexo(pedido_id: int, db: AsyncSession, exigir_editavel: bool) -> Pedido:

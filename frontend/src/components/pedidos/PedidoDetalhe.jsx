@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Archive,
   Ban,
   CheckCircle2,
   CircleDollarSign,
+  Clock,
   Edit3,
   FileDown,
+  Frame,
   Hammer,
   PackageCheck,
   Trash2,
@@ -16,7 +18,14 @@ import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import Callout from '../ui/Callout';
 import PedidoAnexosSection from './PedidoAnexosSection';
-import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
+import { subtrairDiasUteis } from '../../utils/datas';
+import {
+  formatarData,
+  formatarMetragem,
+  formatarMoeda,
+  formatarNomeCliente,
+  resolverUrlMidia,
+} from '../../utils/formatadores';
 
 /**
  * Painel modal de detalhe completo do pedido com controles dos 3 eixos, especificações de corte e timeline.
@@ -35,6 +44,7 @@ import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } fr
  *   onMudarStatus: (p: object, eixo: 'geral' | 'producao', novoStatus: string) => Promise<void>,
  *   onBaixarPdf: (p: object) => Promise<void>,
  *   onExcluirPedido: (p: object) => Promise<void>,
+ *   onAtualizarTempoProducao?: (p: object, dias: number) => Promise<object>,
  *   onAnexosAtualizados?: (p: object, anexos: Array<object>) => void,
  *   onNotificar?: (msg: string, tipo?: 'success' | 'danger' | 'warning' | 'info') => void
  * }} props Propriedades do detalhe.
@@ -54,12 +64,25 @@ const PedidoDetalhe = ({
   onMudarStatus,
   onBaixarPdf,
   onExcluirPedido,
+  onAtualizarTempoProducao,
   onAnexosAtualizados,
   onNotificar,
 }) => {
   const [confirmCancelar, setConfirmCancelar] = useState(false);
   const [confirmExcluir, setConfirmExcluir] = useState(false);
+  const [molduraAmpliada, setMolduraAmpliada] = useState(null);
+  const [thumbsMolduraErro, setThumbsMolduraErro] = useState({});
   const [processando, setProcessando] = useState(false);
+  const [editandoTempo, setEditandoTempo] = useState(false);
+  const [tempoEditado, setTempoEditado] = useState('3');
+  const [salvandoTempo, setSalvandoTempo] = useState(false);
+  const [erroTempo, setErroTempo] = useState('');
+
+  useEffect(() => {
+    setEditandoTempo(false);
+    setErroTempo('');
+    setTempoEditado(String(pedido?.tempo_estimado_producao_dias ?? 3));
+  }, [open, pedido?.id, pedido?.tempo_estimado_producao_dias]);
 
   if (!open) return null;
 
@@ -145,6 +168,120 @@ const PedidoDetalhe = ({
               <div className="at-muted">Datas</div>
               <div>Emissão: {formatarData(pedido.criado_em)}</div>
               <div>Prazo: {formatarData(pedido.prazo_entrega)}</div>
+              <div className="at-num">
+                Produção est.: {pedido.tempo_estimado_producao_dias ?? 3} dias úteis
+              </div>
+              {pedido.data_entrada_fila_prevista && (
+                <div className="at-muted at-meta-xs at-num">
+                  Entrada na fila: {formatarData(pedido.data_entrada_fila_prevista)}
+                </div>
+              )}
+              {['rascunho', 'confirmado'].includes(pedido.status_geral) &&
+                onAtualizarTempoProducao &&
+                !editandoTempo && (
+                  <div style={{ marginTop: 'var(--at-space-2)' }}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="at-detalhe-tempo-toggle"
+                      onClick={() => {
+                        setTempoEditado(String(pedido.tempo_estimado_producao_dias ?? 3));
+                        setErroTempo('');
+                        setEditandoTempo(true);
+                      }}
+                    >
+                      <Clock size={14} aria-hidden="true" /> Ajustar tempo
+                    </Button>
+                  </div>
+                )}
+              {editandoTempo && (
+                <div className="at-detalhe-tempo-edit">
+                  <input
+                    type="number"
+                    min="0"
+                    max="365"
+                    step="1"
+                    className="at-input at-num"
+                    aria-label="Tempo estimado de produção (dias úteis)"
+                    value={tempoEditado}
+                    onChange={(e) => setTempoEditado(e.target.value)}
+                  />
+                  {(() => {
+                    const dias = Number(tempoEditado);
+                    if (
+                      pedido.prazo_entrega &&
+                      tempoEditado !== '' &&
+                      Number.isInteger(dias) &&
+                      dias >= 0 &&
+                      dias <= 365
+                    ) {
+                      const prev = subtrairDiasUteis(pedido.prazo_entrega, dias);
+                      if (prev) {
+                        return (
+                          <div className="at-muted at-meta-xs at-num">
+                            Nova entrada prevista: {formatarData(prev)} (seg–sex)
+                          </div>
+                        );
+                      }
+                    }
+                    return null;
+                  })()}
+                  {erroTempo && (
+                    <Callout variant="danger" role="alert">
+                      {erroTempo}
+                    </Callout>
+                  )}
+                  <div className="at-detalhe-tempo-edit__acoes">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      loading={salvandoTempo}
+                      disabled={salvandoTempo}
+                      onClick={async () => {
+                        const valorInt = Number(tempoEditado);
+                        if (
+                          tempoEditado === '' ||
+                          !Number.isInteger(valorInt) ||
+                          valorInt < 0 ||
+                          valorInt > 365
+                        ) {
+                          setErroTempo('Informe um inteiro entre 0 e 365 dias úteis.');
+                          return;
+                        }
+                        setErroTempo('');
+                        setSalvandoTempo(true);
+                        try {
+                          await onAtualizarTempoProducao(pedido, valorInt);
+                          setEditandoTempo(false);
+                        } catch (err) {
+                          setErroTempo(
+                            err.response?.data?.detail ||
+                              'Não foi possível atualizar o tempo estimado.',
+                          );
+                        } finally {
+                          setSalvandoTempo(false);
+                        }
+                      }}
+                    >
+                      Salvar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={salvandoTempo}
+                      onClick={() => {
+                        setEditandoTempo(false);
+                        setErroTempo('');
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
             <div className="at-card">
               <div className="at-muted">Financeiro</div>
@@ -315,13 +452,59 @@ const PedidoDetalhe = ({
                     Unit. praticado: {formatarMoeda(item.preco_unitario)} (Sugerido: {formatarMoeda(item.valor_sugerido)})
                   </div>
                   {(item.molduras || []).length > 0 && (
-                    <div className="at-muted at-num at-meta-xs" style={{ marginTop: 4 }}>
-                      {item.molduras.map((m, idx) => (
-                        <div key={idx}>
-                          Moldura {idx + 1} ({m.codigo_moldura_snapshot}): corte {m.largura_calculada_cm} ×{' '}
-                          {m.altura_calculada_cm} cm · {formatarMetragem(m.metragem_total_m)} ({m.barras_sugeridas} bar.)
-                        </div>
-                      ))}
+                    <div className="at-detalhe-molduras">
+                      {item.molduras.map((m, idx) => {
+                        const chaveThumb = `${item.id}-${m.moldura_id}-${m.ordem ?? idx}`;
+                        const urlThumb = resolverUrlMidia(m.url_miniatura);
+                        const urlFoto = resolverUrlMidia(m.url_foto);
+                        const exibirFoto = Boolean(urlThumb) && !thumbsMolduraErro[chaveThumb];
+
+                        return (
+                          <div key={chaveThumb} className="at-detalhe-moldura-row">
+                            {exibirFoto && urlFoto ? (
+                              <button
+                                type="button"
+                                className="at-detalhe-moldura-thumb"
+                                aria-label={`Ampliar foto oficial da moldura ${m.codigo_moldura_snapshot}`}
+                                onClick={() =>
+                                  setMolduraAmpliada({
+                                    codigo: m.codigo_moldura_snapshot,
+                                    urlFoto,
+                                  })
+                                }
+                              >
+                                <img
+                                  src={urlThumb}
+                                  alt=""
+                                  onError={() =>
+                                    setThumbsMolduraErro((prev) => ({
+                                      ...prev,
+                                      [chaveThumb]: true,
+                                    }))
+                                  }
+                                />
+                              </button>
+                            ) : (
+                              <div className="at-detalhe-moldura-thumb" aria-hidden="true">
+                                <Frame size={18} />
+                              </div>
+                            )}
+
+                            <div className="at-detalhe-moldura-info">
+                              <div className="at-meta-xs">
+                                Moldura {idx + 1} ·{' '}
+                                <strong className="at-mono at-code-nowrap">
+                                  {m.codigo_moldura_snapshot}
+                                </strong>
+                              </div>
+                              <div className="at-muted at-num at-meta-xs">
+                                Corte {m.largura_calculada_cm} × {m.altura_calculada_cm} cm ·{' '}
+                                {formatarMetragem(m.metragem_total_m)} ({m.barras_sugeridas} bar.)
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -393,6 +576,21 @@ const PedidoDetalhe = ({
       >
         <p>Esta ação removerá o pedido permanentemente do banco de dados.</p>
       </ConfirmDialog>
+
+      <Dialog
+        open={Boolean(molduraAmpliada)}
+        onClose={() => setMolduraAmpliada(null)}
+        title={`Moldura ${molduraAmpliada?.codigo || ''}`}
+        size="md"
+      >
+        <div className="at-anexo-lightbox__media">
+          <img
+            className="at-anexo-lightbox__img"
+            src={molduraAmpliada?.urlFoto || ''}
+            alt={`Foto oficial da moldura ${molduraAmpliada?.codigo || ''}`}
+          />
+        </div>
+      </Dialog>
     </>
   );
 };

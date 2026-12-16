@@ -4,6 +4,7 @@ import {
   adicionarDiasUteis,
   formatarDataIsoLocal,
   obterDataHojeIsoLocal,
+  subtrairDiasUteis,
 } from '../datas';
 
 describe('Utilitários de datas em dias úteis (#26)', () => {
@@ -26,5 +27,14 @@ describe('Utilitários de datas em dias úteis (#26)', () => {
     const dataLocal = new Date(2026, 0, 5);
     expect(formatarDataIsoLocal(dataLocal)).toBe('2026-01-05');
     expect(obterDataHojeIsoLocal(dataLocal)).toBe('2026-01-05');
+  });
+
+  it('subtrai dias úteis (seg–sex) espelhando o cálculo do backend (#46)', () => {
+    expect(subtrairDiasUteis('2026-12-21', 3)).toBe('2026-12-16');
+    expect(subtrairDiasUteis('2026-12-21', 1)).toBe('2026-12-18');
+    expect(subtrairDiasUteis('2026-12-20', 1)).toBe('2026-12-18');
+    expect(subtrairDiasUteis('2026-12-21', 0)).toBe('2026-12-21');
+    expect(subtrairDiasUteis('', 3)).toBe('');
+    expect(subtrairDiasUteis('2026-12-21', -1)).toBe('');
   });
 });

@@ -37,6 +37,7 @@
   --at-prim-green-600:  #16A34A;
   --at-prim-amber-800:  #854D0E;
   --at-prim-amber-100:  #FEF3C7;
+  --at-prim-amber-50:   #FFFBEB;
   --at-prim-amber-500:  #D97706;
   --at-prim-orange-800: #9A3412;
   --at-prim-orange-100: #FFEDD5;
@@ -54,6 +55,7 @@
   --at-color-bg-sidebar:  var(--at-prim-white);
   --at-color-bg-surface:  var(--at-prim-white);
   --at-color-bg-elevated: var(--at-prim-white);
+  --at-color-bg-auto-fila: var(--at-prim-amber-50);
   --at-color-bg-hover:    rgba(31, 36, 38, 0.04);
   --at-color-bg-scrim:    rgba(31, 36, 38, 0.42);
 

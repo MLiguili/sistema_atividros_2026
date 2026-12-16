@@ -353,4 +353,164 @@ describe('PedidosTv — Modo TV em Tela Cheia (/pedidos/tv | #39)', () => {
     expect(cardComFoto.querySelector('img.at-tv-card__thumb')).toBeNull();
     expect(cardComFoto.getByText ? cardComFoto.getByText('Lucia Moldura') : within(cardComFoto).getByText('Lucia Moldura')).toBeInTheDocument();
   });
+
+  it('renderiza chips de molduras (com foto oficial, fallback Frame e onError) mantendo 0 R$ e 0 botões (#45)', async () => {
+    api.get.mockResolvedValue({
+      data: {
+        itens: [
+          {
+            id: 31,
+            numero_pedido: '202600331',
+            status_geral: 'confirmado',
+            status_producao: 'na_fila',
+            status_financeiro: 'pago_total',
+            prazo_entrega: diaRelativoIso(2),
+            valor_total: 520,
+            saldo_devedor: 0,
+            capa_anexo_id: 88,
+            capa_miniatura_url: '/pedidos/31/anexos/88/miniatura',
+            molduras_resumo: [
+              {
+                moldura_id: 1,
+                codigo: 'MLD-DOURADA-4CM',
+                url_miniatura: '/estoque/molduras/1/miniatura',
+              },
+              {
+                moldura_id: 2,
+                codigo: 'MLD-PRETA-2CM',
+                url_miniatura: null,
+              },
+            ],
+            cliente: { nome: 'Marina', sobrenome: 'Artes' },
+          },
+          {
+            id: 32,
+            numero_pedido: '202600332',
+            status_geral: 'confirmado',
+            status_producao: 'na_fila',
+            status_financeiro: 'sem_pagamento',
+            prazo_entrega: null,
+            valor_total: 180,
+            saldo_devedor: 180,
+            capa_anexo_id: null,
+            capa_miniatura_url: null,
+            molduras_resumo: [],
+            cliente: { nome: 'Joao', sobrenome: 'Vidro' },
+          },
+        ],
+        total: 2,
+        limit: 200,
+        offset: 0,
+        tem_mais: false,
+        contadores_geral: { todos: 2, confirmado: 2, rascunho: 0, entregue: 0, cancelado: 0, arquivado: 0 },
+      },
+    });
+
+    const { container } = render(
+      <ProvedorToast>
+        <MemoryRouter initialEntries={['/pedidos/tv']}>
+          <Routes>
+            <Route path="/pedidos/tv" element={<PedidosTv />} />
+          </Routes>
+        </MemoryRouter>
+        <ToastRegion />
+      </ProvedorToast>,
+    );
+
+    const cardComMolduras = await screen.findByRole('article', { name: 'Pedido 202600331' });
+    const cardSemMolduras = screen.getByRole('article', { name: 'Pedido 202600332' });
+
+    expect(cardComMolduras.querySelector('.at-tv-card__molduras')).not.toBeNull();
+    expect(cardSemMolduras.querySelector('.at-tv-card__molduras')).toBeNull();
+    expect(within(cardComMolduras).getByText('MLD-DOURADA-4CM')).toBeInTheDocument();
+    expect(within(cardComMolduras).getByText('MLD-PRETA-2CM')).toBeInTheDocument();
+
+    const thumbMoldura = cardComMolduras.querySelector('img.at-tv-moldura-chip__thumb');
+    expect(thumbMoldura).not.toBeNull();
+    expect(thumbMoldura.getAttribute('src')).toBe('/api/estoque/molduras/1/miniatura');
+
+    expect(container.textContent).not.toMatch(/R\$/);
+    expect(container.querySelectorAll('.at-tv-card button, .at-tv-card a')).toHaveLength(0);
+
+    fireEvent.error(thumbMoldura);
+    expect(cardComMolduras.querySelector('img.at-tv-moldura-chip__thumb')).toBeNull();
+    expect(within(cardComMolduras).getByText('MLD-DOURADA-4CM')).toBeInTheDocument();
+  });
+
+  it('exibe destaque Início Automático no Modo TV apenas em na_fila com movido_automaticamente_fila=true (#46)', async () => {
+    api.get.mockResolvedValue({
+      data: {
+        itens: [
+          {
+            id: 41,
+            numero_pedido: '202600441',
+            status_geral: 'confirmado',
+            status_producao: 'na_fila',
+            status_financeiro: 'pago_total',
+            prazo_entrega: diaRelativoIso(1),
+            movido_automaticamente_fila: true,
+            valor_total: 400,
+            saldo_devedor: 0,
+            cliente: { nome: 'Sofia', sobrenome: 'Auto' },
+          },
+          {
+            id: 42,
+            numero_pedido: '202600442',
+            status_geral: 'confirmado',
+            status_producao: 'em_producao',
+            status_financeiro: 'pago_total',
+            prazo_entrega: diaRelativoIso(1),
+            movido_automaticamente_fila: true,
+            valor_total: 400,
+            saldo_devedor: 0,
+            cliente: { nome: 'Tiago', sobrenome: 'Producao' },
+          },
+          {
+            id: 43,
+            numero_pedido: '202600443',
+            status_geral: 'confirmado',
+            status_producao: 'na_fila',
+            status_financeiro: 'sem_pagamento',
+            prazo_entrega: diaRelativoIso(2),
+            movido_automaticamente_fila: false,
+            valor_total: 400,
+            saldo_devedor: 400,
+            cliente: { nome: 'Vera', sobrenome: 'Manual' },
+          },
+        ],
+        total: 3,
+        limit: 200,
+        offset: 0,
+        tem_mais: false,
+        contadores_geral: { todos: 3, confirmado: 3, rascunho: 0, entregue: 0, cancelado: 0, arquivado: 0 },
+      },
+    });
+
+    const { container } = render(
+      <ProvedorToast>
+        <MemoryRouter initialEntries={['/pedidos/tv']}>
+          <Routes>
+            <Route path="/pedidos/tv" element={<PedidosTv />} />
+          </Routes>
+        </MemoryRouter>
+        <ToastRegion />
+      </ProvedorToast>,
+    );
+
+    const cardAuto = await screen.findByRole('article', { name: 'Pedido 202600441' });
+    const cardEmProducao = screen.getByRole('article', { name: 'Pedido 202600442' });
+    const cardManual = screen.getByRole('article', { name: 'Pedido 202600443' });
+
+    expect(cardAuto).toHaveClass('at-tv-card--auto-fila');
+    expect(within(cardAuto).getByText('Início Automático')).toBeInTheDocument();
+
+    expect(cardEmProducao).not.toHaveClass('at-tv-card--auto-fila');
+    expect(within(cardEmProducao).queryByText('Início Automático')).not.toBeInTheDocument();
+
+    expect(cardManual).not.toHaveClass('at-tv-card--auto-fila');
+    expect(within(cardManual).queryByText('Início Automático')).not.toBeInTheDocument();
+
+    expect(container.textContent).not.toMatch(/R\$/);
+    expect(container.querySelectorAll('.at-tv-card button, .at-tv-card a')).toHaveLength(0);
+  });
 });

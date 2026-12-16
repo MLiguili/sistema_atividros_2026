@@ -523,6 +523,27 @@ export function usePedidosOperacao() {
     }
   };
 
+  /**
+   * Ajusta o tempo estimado de produção em dias úteis (rascunho ou confirmado) e sincroniza a fila.
+   *
+   * @param {object} pedido Pedido alvo.
+   * @param {number} tempoEstimadoDias Novo valor inteiro entre 0 e 365 dias úteis.
+   * @returns {Promise<object>} Pedido atualizado pelo servidor.
+   */
+  const atualizarTempoProducao = async (pedido, tempoEstimadoDias) => {
+    const resp = await api.patch(`/pedidos/${pedido.id}/tempo-producao`, {
+      tempo_estimado_producao_dias: tempoEstimadoDias,
+    });
+    setDetalheRecemCriado(false);
+    sincronizarPedido(resp.data);
+    notificar(
+      resp.data.status_producao === 'na_fila' && resp.data.movido_automaticamente_fila
+        ? `Tempo estimado atualizado e ${pedido.numero_pedido} movido automaticamente para Na Fila.`
+        : `Tempo estimado de produção de ${pedido.numero_pedido} atualizado.`,
+    );
+    return resp.data;
+  };
+
   const baixarPdf = async (pedido) => {
     try {
       const resp = await api.get(`/pedidos/${pedido.id}/pdf`, { responseType: 'blob' });
@@ -650,6 +671,7 @@ export function usePedidosOperacao() {
     notificar,
     sincronizarPedido,
     atualizarAnexosPedido,
+    atualizarTempoProducao,
     mudarStatus,
     baixarPdf,
     excluirPedido,

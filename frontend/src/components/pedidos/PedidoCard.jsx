@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Hammer, PackageCheck, ArrowRight } from 'lucide-react';
+import { Eye, Hammer, PackageCheck, ArrowRight, Zap } from 'lucide-react';
 import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import { formatarData, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
@@ -28,9 +28,14 @@ const PedidoCard = ({
   const preProducao = ['pendente', 'aguardando_material', 'na_fila'].includes(pedido.status_producao);
   const saldoDevedor = Number(pedido.saldo_devedor || 0);
   const exibirBadgeFinanceiro = !ocultarBadgeFinanceiro || pedido.status_financeiro === 'estornado';
+  const ehInicioAutomatico =
+    pedido.status_producao === 'na_fila' && Boolean(pedido.movido_automaticamente_fila);
 
   return (
-    <article className="at-pedido-card" aria-label={`Pedido ${pedido.numero_pedido}`}>
+    <article
+      className={`at-pedido-card ${ehInicioAutomatico ? 'at-pedido-card--auto-fila' : ''}`.trim()}
+      aria-label={`Pedido ${pedido.numero_pedido}`}
+    >
       <div className="at-pedido-card__top">
         <strong className="at-num">{pedido.numero_pedido}</strong>
         <span className="at-muted">
@@ -42,9 +47,14 @@ const PedidoCard = ({
         {formatarNomeCliente(pedido.cliente, pedido.cliente_id)}
       </p>
 
-      {(exibirBadgeFinanceiro || !ocultarBadgeFinanceiro || saldoDevedor > 0) && (
+      {(exibirBadgeFinanceiro || !ocultarBadgeFinanceiro || saldoDevedor > 0 || ehInicioAutomatico) && (
         <div className="at-pedido-card__badges">
           <StatusBadge eixo="geral" status={pedido.status_geral} />
+          {ehInicioAutomatico && (
+            <span className="at-badge-auto-fila">
+              <Zap size={12} aria-hidden="true" /> Início Automático
+            </span>
+          )}
           {exibirBadgeFinanceiro && (
             <StatusBadge
               eixo="financeiro"

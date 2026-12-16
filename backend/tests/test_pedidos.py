@@ -402,7 +402,7 @@ async def test_paginado_dto_leve_e_contagem_queries_sql(
             params={"limit": 20, "offset": 0},
         )
         assert resp_lista.status_code == 200
-        assert len(queries_executadas) <= 3
+        assert len(queries_executadas) <= 4
 
         dados_lista = resp_lista.json()
         assert len(dados_lista["itens"]) >= 1

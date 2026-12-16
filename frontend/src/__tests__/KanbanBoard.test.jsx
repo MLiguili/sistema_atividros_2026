@@ -218,4 +218,63 @@ describe('KanbanBoard — 6 Colunas e 3 Raias Financeiras (#36)', () => {
       window.matchMedia = originalMatchMedia;
     }
   });
+
+  it('destaca com selo Início Automático e classe --auto-fila apenas cards em na_fila movidos automaticamente (#46)', () => {
+    render(
+      <KanbanBoard
+        pedidos={[
+          {
+            id: 31,
+            numero_pedido: 'PED-AUTO-PAGO',
+            status_geral: 'confirmado',
+            status_producao: 'na_fila',
+            status_financeiro: 'pago_total',
+            movido_automaticamente_fila: true,
+            valor_total: 300,
+            saldo_devedor: 0,
+            cliente: { nome: 'Clara', sobrenome: 'Auto' },
+          },
+          {
+            id: 32,
+            numero_pedido: 'PED-EM-PROD',
+            status_geral: 'confirmado',
+            status_producao: 'em_producao',
+            status_financeiro: 'pago_total',
+            movido_automaticamente_fila: true,
+            valor_total: 300,
+            saldo_devedor: 0,
+            cliente: { nome: 'Bruno', sobrenome: 'Prod' },
+          },
+          {
+            id: 33,
+            numero_pedido: 'PED-MANUAL-FILA',
+            status_geral: 'confirmado',
+            status_producao: 'na_fila',
+            status_financeiro: 'sem_pagamento',
+            movido_automaticamente_fila: false,
+            valor_total: 250,
+            saldo_devedor: 250,
+            cliente: { nome: 'Diego', sobrenome: 'Manual' },
+          },
+        ]}
+        onAbrirDetalhe={vi.fn()}
+        onAbrirBaixa={vi.fn()}
+        onAvancarProducao={vi.fn()}
+        onMarcarEntregue={vi.fn()}
+      />,
+    );
+
+    const cardAuto = screen.getByRole('article', { name: 'Pedido PED-AUTO-PAGO' });
+    const cardProd = screen.getByRole('article', { name: 'Pedido PED-EM-PROD' });
+    const cardManual = screen.getByRole('article', { name: 'Pedido PED-MANUAL-FILA' });
+
+    expect(cardAuto).toHaveClass('at-pedido-card--auto-fila');
+    expect(within(cardAuto).getByText('Início Automático')).toBeInTheDocument();
+
+    expect(cardProd).not.toHaveClass('at-pedido-card--auto-fila');
+    expect(within(cardProd).queryByText('Início Automático')).not.toBeInTheDocument();
+
+    expect(cardManual).not.toHaveClass('at-pedido-card--auto-fila');
+    expect(within(cardManual).queryByText('Início Automático')).not.toBeInTheDocument();
+  });
 });

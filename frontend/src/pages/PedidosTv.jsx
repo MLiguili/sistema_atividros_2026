@@ -7,9 +7,11 @@ import {
   CalendarClock,
   Clock,
   Columns3,
+  Frame,
   Maximize2,
   Minimize2,
   RotateCcw,
+  Zap,
 } from 'lucide-react';
 import LogoAtividros from '../components/ui/LogoAtividros';
 import Button from '../components/ui/Button';
@@ -54,6 +56,39 @@ function renderizarIconeUrgencia(estado) {
 }
 
 /**
+ * Chip compacto de moldura com miniatura oficial (ou ícone fallback) e código visível a distância.
+ *
+ * @param {{ moldura: { moldura_id: number, codigo: string, url_miniatura?: string | null } }} props Dados da moldura.
+ * @returns {JSX.Element} Chip de moldura somente leitura.
+ */
+const ChipMolduraTv = ({ moldura }) => {
+  const [erroMini, setErroMini] = useState(false);
+  const urlMini = resolverUrlMidia(moldura.url_miniatura);
+
+  useEffect(() => {
+    setErroMini(false);
+  }, [urlMini]);
+
+  return (
+    <span className="at-tv-moldura-chip">
+      {urlMini && !erroMini ? (
+        <img
+          className="at-tv-moldura-chip__thumb"
+          src={urlMini}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setErroMini(true)}
+        />
+      ) : (
+        <Frame size={14} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--at-color-text-secondary)' }} />
+      )}
+      <span className="at-mono at-code-nowrap">{moldura.codigo}</span>
+    </span>
+  );
+};
+
+/**
  * Cartão individual somente leitura exibido nas colunas do Modo TV com miniatura opcional da capa.
  *
  * @param {{ pedido: object, hojeIso: string }} props Dados do pedido e data local de referência.
@@ -70,10 +105,13 @@ const CardPedidoTv = ({ pedido, hojeIso }) => {
   const urgencia = classificarUrgenciaPrazo(pedido.prazo_entrega, hojeIso);
   const nomeCliente = formatarNomeCliente(pedido.cliente, pedido.cliente_id);
   const exibirThumb = Boolean(urlCapa) && !erroThumb;
+  const ehInicioAutomatico =
+    pedido.status_producao === 'na_fila' && Boolean(pedido.movido_automaticamente_fila);
+  const exibirTags = ehInicioAutomatico || pedido.status_financeiro === 'estornado';
 
   return (
     <article
-      className={`at-tv-card ${urgencia.cardClass}`.trim()}
+      className={`at-tv-card ${urgencia.cardClass} ${ehInicioAutomatico ? 'at-tv-card--auto-fila' : ''}`.trim()}
       aria-label={`Pedido ${pedido.numero_pedido}`}
     >
       <div className="at-tv-card__top">
@@ -96,9 +134,16 @@ const CardPedidoTv = ({ pedido, hojeIso }) => {
           />
           <div className="at-tv-card__info">
             <p className="at-tv-card__cliente">{nomeCliente}</p>
-            {pedido.status_financeiro === 'estornado' && (
-              <div>
-                <StatusBadge eixo="financeiro" status="estornado" />
+            {exibirTags && (
+              <div className="at-tv-card__tags">
+                {ehInicioAutomatico && (
+                  <span className="at-badge-auto-fila">
+                    <Zap size={12} aria-hidden="true" /> Início Automático
+                  </span>
+                )}
+                {pedido.status_financeiro === 'estornado' && (
+                  <StatusBadge eixo="financeiro" status="estornado" />
+                )}
               </div>
             )}
           </div>
@@ -106,12 +151,27 @@ const CardPedidoTv = ({ pedido, hojeIso }) => {
       ) : (
         <>
           <p className="at-tv-card__cliente">{nomeCliente}</p>
-          {pedido.status_financeiro === 'estornado' && (
-            <div>
-              <StatusBadge eixo="financeiro" status="estornado" />
+          {exibirTags && (
+            <div className="at-tv-card__tags">
+              {ehInicioAutomatico && (
+                <span className="at-badge-auto-fila">
+                  <Zap size={12} aria-hidden="true" /> Início Automático
+                </span>
+              )}
+              {pedido.status_financeiro === 'estornado' && (
+                <StatusBadge eixo="financeiro" status="estornado" />
+              )}
             </div>
           )}
         </>
+      )}
+
+      {(pedido.molduras_resumo || []).length > 0 && (
+        <div className="at-tv-card__molduras">
+          {pedido.molduras_resumo.map((m) => (
+            <ChipMolduraTv key={m.moldura_id} moldura={m} />
+          ))}
+        </div>
       )}
     </article>
   );

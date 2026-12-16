@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -137,6 +138,10 @@ class Pedido(Base):
     __table_args__ = (
         CheckConstraint("frete >= 0", name="ck_pedidos_frete_nonneg"),
         CheckConstraint("desconto_valor >= 0", name="ck_pedidos_desconto_nonneg"),
+        CheckConstraint(
+            "tempo_estimado_producao_dias >= 0 AND tempo_estimado_producao_dias <= 365",
+            name="ck_pedidos_tempo_producao_range",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -160,6 +165,15 @@ class Pedido(Base):
 
     data_validade_orcamento: Mapped[date | None] = mapped_column(Date, nullable=True)
     prazo_entrega: Mapped[date | None] = mapped_column(Date, index=True, nullable=True)
+    tempo_estimado_producao_dias: Mapped[int] = mapped_column(
+        Integer, default=3, server_default=text("3"), nullable=False
+    )
+    movido_automaticamente_fila: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    fila_automatica_suprimida: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     endereco_entrega: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     frete: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False)

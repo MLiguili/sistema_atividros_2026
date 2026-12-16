@@ -202,9 +202,17 @@ class GeradorPDFPedido(FPDF):
             linhas.append(f"  - Obra: {obra.get('largura', '-')} x {obra.get('altura', '-')} cm")
             if item.paspatour:
                 linhas.append(f"  - Paspatour: {item.tamanho_paspatour} cm")
-            if item.vidro_tipo or item.fundo_tipo:
+            if item.vidro_tipo and item.fundo_tipo:
                 linhas.append(
-                    f"  - Vidro/Fundo ({item.vidro_tipo or '-'} / {item.fundo_tipo or '-'}): {vidro.get('largura', '-')} x {vidro.get('altura', '-')} cm"
+                    f"  - Vidro/Fundo ({item.vidro_tipo} / {item.fundo_tipo}): {vidro.get('largura', '-')} x {vidro.get('altura', '-')} cm"
+                )
+            elif item.vidro_tipo:
+                linhas.append(
+                    f"  - Vidro ({item.vidro_tipo}): {vidro.get('largura', '-')} x {vidro.get('altura', '-')} cm"
+                )
+            elif item.fundo_tipo:
+                linhas.append(
+                    f"  - Fundo ({item.fundo_tipo}): {vidro.get('largura', '-')} x {vidro.get('altura', '-')} cm"
                 )
             for idx, m in enumerate(molduras, start=1):
                 linhas.append(
