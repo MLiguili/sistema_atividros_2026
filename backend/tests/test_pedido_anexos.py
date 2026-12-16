@@ -440,7 +440,7 @@ async def test_paginado_capa_miniatura_sem_regressao_n_mais_um(
             params={"limit": 20, "offset": 0},
         )
         assert resp_pag.status_code == 200
-        assert len(queries) <= 3
+        assert len(queries) <= 4
 
         itens = resp_pag.json()["itens"]
         alvo = next(item for item in itens if item["id"] == pedido_id)

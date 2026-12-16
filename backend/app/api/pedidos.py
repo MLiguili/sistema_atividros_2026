@@ -6,7 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db.session import obter_db
 from app.models.cliente import Cliente
-from app.models.pedido import Pedido, PedidoAnexo, PedidoEvento, StatusGeral, StatusProducao
+from app.models.estoque import Moldura
+from app.models.pedido import (
+    ItemPedido,
+    ItemPedidoMoldura,
+    Pedido,
+    PedidoAnexo,
+    PedidoEvento,
+    StatusGeral,
+    StatusProducao,
+)
 from app.schemas.pedido import (
     AtualizarStatusPedido,
     ConfirmarBaixaEstoque,
@@ -14,6 +23,7 @@ from app.schemas.pedido import (
     CriarPagamentoPedido,
     CriarPedido,
     EstornarPagamentoPedido,
+    MolduraResumoPedido,
     RespostaBaixaEstoque,
     RespostaEventoPedido,
     RespostaPagamentoPedido,
@@ -155,8 +165,47 @@ async def listar_pedidos_paginado(
         )
         stmt_itens = stmt_itens.order_by(Pedido.criado_em.desc(), Pedido.id.desc()).limit(limit).offset(offset)
         linhas = (await db.execute(stmt_itens)).unique().all()
+        mapa_molduras: dict[int, list[MolduraResumoPedido]] = {}
+        pedido_ids = [pedido.id for pedido, _ in linhas]
+        if pedido_ids:
+            stmt_molduras = (
+                select(
+                    ItemPedido.pedido_id,
+                    Moldura.id,
+                    Moldura.codigo,
+                    Moldura.caminho_miniatura,
+                )
+                .select_from(ItemPedidoMoldura)
+                .join(ItemPedido, ItemPedidoMoldura.item_pedido_id == ItemPedido.id)
+                .join(Moldura, ItemPedidoMoldura.moldura_id == Moldura.id)
+                .where(ItemPedido.pedido_id.in_(pedido_ids))
+                .order_by(
+                    ItemPedido.pedido_id.asc(),
+                    ItemPedido.id.asc(),
+                    ItemPedidoMoldura.ordem.asc(),
+                )
+            )
+            vistas: set[tuple[int, int]] = set()
+            for ped_id, mold_id, codigo, caminho_min in (await db.execute(stmt_molduras)).all():
+                chave = (ped_id, mold_id)
+                if chave in vistas:
+                    continue
+                vistas.add(chave)
+                mapa_molduras.setdefault(ped_id, []).append(
+                    MolduraResumoPedido(
+                        moldura_id=mold_id,
+                        codigo=codigo,
+                        url_miniatura=f"/estoque/molduras/{mold_id}/miniatura" if caminho_min else None,
+                    )
+                )
+
         itens = [
-            RespostaPedidoListagem.model_validate(pedido).model_copy(update={"capa_anexo_id": capa_id})
+            RespostaPedidoListagem.model_validate(pedido).model_copy(
+                update={
+                    "capa_anexo_id": capa_id,
+                    "molduras_resumo": mapa_molduras.get(pedido.id, []),
+                }
+            )
             for pedido, capa_id in linhas
         ]
         tem_mais = (offset + len(itens)) < total_filtrado

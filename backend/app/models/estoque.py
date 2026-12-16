@@ -42,6 +42,8 @@ class Moldura(Base):
     tamanho_barra: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     largura_barra: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     marca: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    caminho_foto: Mapped[str | None] = mapped_column(String(500), unique=True, nullable=True)
+    caminho_miniatura: Mapped[str | None] = mapped_column(String(500), unique=True, nullable=True)
 
 
 class Vidro(Base):

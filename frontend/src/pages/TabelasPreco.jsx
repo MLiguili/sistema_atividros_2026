@@ -11,6 +11,8 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Field from '../components/ui/Field';
 import Callout from '../components/ui/Callout';
 import CalculadoraCustoBarra from '../components/estoque/CalculadoraCustoBarra';
+import FotoMolduraField, { CelulaCodigoMoldura } from '../components/estoque/FotoMolduraField';
+import { limparCacheBaseOperacao } from '../services/baseOperacaoPedidosCache';
 import { formatarAreaM2, formatarMedidaCm, formatarMetragem, formatarMoeda } from '../utils/formatadores';
 
 const ABAS = [
@@ -43,6 +45,7 @@ const FORM_INICIAL = {
 const TabelasPreco = () => {
   const { notificar } = useToast();
   const [aba, setAba] = useState('vidro');
+  const [arquivoFotoPendente, setArquivoFotoPendente] = useState(null);
   const [itens, setItens] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [modalAberto, setModalAberto] = useState(false);
@@ -78,6 +81,7 @@ const TabelasPreco = () => {
 
   const abrirCriar = () => {
     setEditando(null);
+    setArquivoFotoPendente(null);
     setErro('');
     setForm(FORM_INICIAL);
     setModalAberto(true);
@@ -85,6 +89,7 @@ const TabelasPreco = () => {
 
   const abrirEditar = (item) => {
     setEditando(item);
+    setArquivoFotoPendente(null);
     setErro('');
     setForm({
       ...FORM_INICIAL,
@@ -143,17 +148,36 @@ const TabelasPreco = () => {
 
       if (editando) {
         await api.put(`${endpointBase}/${editando.id}`, payload);
+        if (aba === 'moldura') limparCacheBaseOperacao();
+        notificar(
+          aba === 'moldura' ? 'Moldura atualizada com sucesso.' : 'Material atualizado com sucesso.',
+        );
       } else {
-        await api.post(endpointBase, payload);
+        const respCriado = await api.post(endpointBase, payload);
+        if (aba === 'moldura') limparCacheBaseOperacao();
+        if (aba === 'moldura' && arquivoFotoPendente && respCriado.data?.id) {
+          try {
+            const formData = new FormData();
+            formData.append('arquivo', arquivoFotoPendente);
+            await api.post(`/estoque/molduras/${respCriado.data.id}/foto`, formData, {
+              headers: { 'Content-Type': undefined },
+            });
+            notificar('Moldura e foto oficial cadastradas com sucesso.');
+          } catch (errFoto) {
+            notificar(
+              errFoto.response?.data?.detail ||
+                'Moldura cadastrada, mas falhou o envio da foto. Edite o item para reenviar.',
+              'warning',
+            );
+          }
+        } else {
+          notificar(
+            aba === 'moldura' ? 'Moldura cadastrada com sucesso.' : 'Material cadastrado com sucesso.',
+          );
+        }
       }
 
-      notificar(
-        aba === 'moldura'
-          ? 'Moldura atualizada com sucesso.'
-          : editando
-            ? 'Material atualizado com sucesso.'
-            : 'Material cadastrado com sucesso.',
-      );
+      setArquivoFotoPendente(null);
       setModalAberto(false);
       carregar();
     } catch (err) {
@@ -197,7 +221,7 @@ const TabelasPreco = () => {
   const colunas =
     aba === 'moldura'
       ? [
-          { key: 'codigo', header: 'Código', render: (r) => <strong className="at-mono at-code-nowrap">{r.codigo}</strong> },
+          { key: 'codigo', header: 'Código', render: (r) => <CelulaCodigoMoldura moldura={r} /> },
           {
             key: 'cor',
             header: 'Cor / Marca',
@@ -351,6 +375,19 @@ const TabelasPreco = () => {
                   onChange={(e) => setForm({ ...form, marca: e.target.value })}
                 />
               </Field>
+
+              <FotoMolduraField
+                molduraEditando={editando}
+                arquivoPendente={arquivoFotoPendente}
+                onArquivoPendenteChange={setArquivoFotoPendente}
+                onMolduraAtualizada={(atualizada) => {
+                  setEditando(atualizada);
+                  setItens((lista) =>
+                    lista.map((m) => (m.id === atualizada.id ? atualizada : m)),
+                  );
+                }}
+                disabled={salvando}
+              />
 
               <div className="at-grid-2">
                 <Field id="tp-mld-largura" label="Largura do Perfil (cm)" required>

@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Clock,
   Columns3,
+  Frame,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -52,6 +53,39 @@ function renderizarIconeUrgencia(estado) {
   if (estado === 'normal') return <Calendar size={13} aria-hidden="true" />;
   return <Clock size={13} aria-hidden="true" />;
 }
+
+/**
+ * Chip compacto de moldura com miniatura oficial (ou ícone fallback) e código visível a distância.
+ *
+ * @param {{ moldura: { moldura_id: number, codigo: string, url_miniatura?: string | null } }} props Dados da moldura.
+ * @returns {JSX.Element} Chip de moldura somente leitura.
+ */
+const ChipMolduraTv = ({ moldura }) => {
+  const [erroMini, setErroMini] = useState(false);
+  const urlMini = resolverUrlMidia(moldura.url_miniatura);
+
+  useEffect(() => {
+    setErroMini(false);
+  }, [urlMini]);
+
+  return (
+    <span className="at-tv-moldura-chip">
+      {urlMini && !erroMini ? (
+        <img
+          className="at-tv-moldura-chip__thumb"
+          src={urlMini}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setErroMini(true)}
+        />
+      ) : (
+        <Frame size={14} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--at-color-text-secondary)' }} />
+      )}
+      <span className="at-mono at-code-nowrap">{moldura.codigo}</span>
+    </span>
+  );
+};
 
 /**
  * Cartão individual somente leitura exibido nas colunas do Modo TV com miniatura opcional da capa.
@@ -112,6 +146,14 @@ const CardPedidoTv = ({ pedido, hojeIso }) => {
             </div>
           )}
         </>
+      )}
+
+      {(pedido.molduras_resumo || []).length > 0 && (
+        <div className="at-tv-card__molduras">
+          {pedido.molduras_resumo.map((m) => (
+            <ChipMolduraTv key={m.moldura_id} moldura={m} />
+          ))}
+        </div>
       )}
     </article>
   );

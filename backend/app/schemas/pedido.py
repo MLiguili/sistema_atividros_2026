@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
@@ -41,7 +42,28 @@ class RespostaItemPedidoMoldura(BaseModel):
     largura_calculada_cm: Decimal
     metragem_total_m: Decimal
     barras_sugeridas: int
+    moldura: Any = Field(default=None, exclude=True)
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def url_foto(self) -> str | None:
+        """
+        URL relativa autenticada da foto oficial da moldura, quando cadastrada.
+        """
+        if not getattr(self.moldura, "caminho_foto", None):
+            return None
+        return f"/estoque/molduras/{self.moldura_id}/foto"
+
+    @computed_field
+    @property
+    def url_miniatura(self) -> str | None:
+        """
+        URL relativa autenticada da miniatura WebP da moldura, quando cadastrada.
+        """
+        if not getattr(self.moldura, "caminho_miniatura", None):
+            return None
+        return f"/estoque/molduras/{self.moldura_id}/miniatura"
 
 
 class CriarItemPedido(BaseModel):
@@ -419,6 +441,16 @@ class RespostaClienteResumo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class MolduraResumoPedido(BaseModel):
+    """
+    Resumo enxuto de moldura vinculada a um pedido para exibição em cards do Modo TV.
+    """
+
+    moldura_id: int
+    codigo: str
+    url_miniatura: str | None = None
+
+
 class RespostaPedidoListagem(RespostaPedidoResumo):
     """
     DTO leve de pedido utilizado em GET /pedidos/paginado (Kanban e Lista) sem coleções pesadas.
@@ -427,6 +459,7 @@ class RespostaPedidoListagem(RespostaPedidoResumo):
     atualizado_em: datetime
     cliente: RespostaClienteResumo | None = None
     capa_anexo_id: int | None = None
+    molduras_resumo: list[MolduraResumoPedido] = Field(default_factory=list)
 
     @computed_field
     @property

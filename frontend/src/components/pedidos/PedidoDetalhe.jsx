@@ -6,6 +6,7 @@ import {
   CircleDollarSign,
   Edit3,
   FileDown,
+  Frame,
   Hammer,
   PackageCheck,
   Trash2,
@@ -16,7 +17,13 @@ import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import Callout from '../ui/Callout';
 import PedidoAnexosSection from './PedidoAnexosSection';
-import { formatarData, formatarMetragem, formatarMoeda, formatarNomeCliente } from '../../utils/formatadores';
+import {
+  formatarData,
+  formatarMetragem,
+  formatarMoeda,
+  formatarNomeCliente,
+  resolverUrlMidia,
+} from '../../utils/formatadores';
 
 /**
  * Painel modal de detalhe completo do pedido com controles dos 3 eixos, especificações de corte e timeline.
@@ -59,6 +66,8 @@ const PedidoDetalhe = ({
 }) => {
   const [confirmCancelar, setConfirmCancelar] = useState(false);
   const [confirmExcluir, setConfirmExcluir] = useState(false);
+  const [molduraAmpliada, setMolduraAmpliada] = useState(null);
+  const [thumbsMolduraErro, setThumbsMolduraErro] = useState({});
   const [processando, setProcessando] = useState(false);
 
   if (!open) return null;
@@ -315,13 +324,59 @@ const PedidoDetalhe = ({
                     Unit. praticado: {formatarMoeda(item.preco_unitario)} (Sugerido: {formatarMoeda(item.valor_sugerido)})
                   </div>
                   {(item.molduras || []).length > 0 && (
-                    <div className="at-muted at-num at-meta-xs" style={{ marginTop: 4 }}>
-                      {item.molduras.map((m, idx) => (
-                        <div key={idx}>
-                          Moldura {idx + 1} ({m.codigo_moldura_snapshot}): corte {m.largura_calculada_cm} ×{' '}
-                          {m.altura_calculada_cm} cm · {formatarMetragem(m.metragem_total_m)} ({m.barras_sugeridas} bar.)
-                        </div>
-                      ))}
+                    <div className="at-detalhe-molduras">
+                      {item.molduras.map((m, idx) => {
+                        const chaveThumb = `${item.id}-${m.moldura_id}-${m.ordem ?? idx}`;
+                        const urlThumb = resolverUrlMidia(m.url_miniatura);
+                        const urlFoto = resolverUrlMidia(m.url_foto);
+                        const exibirFoto = Boolean(urlThumb) && !thumbsMolduraErro[chaveThumb];
+
+                        return (
+                          <div key={chaveThumb} className="at-detalhe-moldura-row">
+                            {exibirFoto && urlFoto ? (
+                              <button
+                                type="button"
+                                className="at-detalhe-moldura-thumb"
+                                aria-label={`Ampliar foto oficial da moldura ${m.codigo_moldura_snapshot}`}
+                                onClick={() =>
+                                  setMolduraAmpliada({
+                                    codigo: m.codigo_moldura_snapshot,
+                                    urlFoto,
+                                  })
+                                }
+                              >
+                                <img
+                                  src={urlThumb}
+                                  alt=""
+                                  onError={() =>
+                                    setThumbsMolduraErro((prev) => ({
+                                      ...prev,
+                                      [chaveThumb]: true,
+                                    }))
+                                  }
+                                />
+                              </button>
+                            ) : (
+                              <div className="at-detalhe-moldura-thumb" aria-hidden="true">
+                                <Frame size={18} />
+                              </div>
+                            )}
+
+                            <div className="at-detalhe-moldura-info">
+                              <div className="at-meta-xs">
+                                Moldura {idx + 1} ·{' '}
+                                <strong className="at-mono at-code-nowrap">
+                                  {m.codigo_moldura_snapshot}
+                                </strong>
+                              </div>
+                              <div className="at-muted at-num at-meta-xs">
+                                Corte {m.largura_calculada_cm} × {m.altura_calculada_cm} cm ·{' '}
+                                {formatarMetragem(m.metragem_total_m)} ({m.barras_sugeridas} bar.)
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -393,6 +448,21 @@ const PedidoDetalhe = ({
       >
         <p>Esta ação removerá o pedido permanentemente do banco de dados.</p>
       </ConfirmDialog>
+
+      <Dialog
+        open={Boolean(molduraAmpliada)}
+        onClose={() => setMolduraAmpliada(null)}
+        title={`Moldura ${molduraAmpliada?.codigo || ''}`}
+        size="md"
+      >
+        <div className="at-anexo-lightbox__media">
+          <img
+            className="at-anexo-lightbox__img"
+            src={molduraAmpliada?.urlFoto || ''}
+            alt={`Foto oficial da moldura ${molduraAmpliada?.codigo || ''}`}
+          />
+        </div>
+      </Dialog>
     </>
   );
 };

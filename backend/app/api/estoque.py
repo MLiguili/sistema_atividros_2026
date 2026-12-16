@@ -1,7 +1,9 @@
 import logging
 from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,10 +28,21 @@ from app.schemas.estoque import (
     RespostaSuplemento,
     RespostaVidro,
 )
-from app.services.autenticacao import obter_usuario_atual
+from app.services.anexos import (
+    inferir_mime_por_extensao,
+    processar_upload_imagem_com_miniatura,
+    remover_arquivos_fisicos,
+    resolver_caminho_upload,
+)
+from app.services.autenticacao import obter_usuario_atual, obter_usuario_midia
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/estoque", tags=["estoque"])
+
+_HEADERS_MIDIA = {
+    "Cache-Control": "private, max-age=86400",
+    "X-Content-Type-Options": "nosniff",
+}
 
 QUATRO_CASAS = Decimal("0.0001")
 
@@ -135,6 +148,7 @@ async def deletar_moldura(item_id: int, db: AsyncSession = Depends(obter_db), _=
             detail="Moldura vinculada a itens de pedido não pode ser excluída",
         )
 
+    caminhos = [db_obj.caminho_foto, db_obj.caminho_miniatura]
     try:
         await db.delete(db_obj)
         await db.commit()
@@ -144,6 +158,112 @@ async def deletar_moldura(item_id: int, db: AsyncSession = Depends(obter_db), _=
             status_code=409,
             detail="Moldura vinculada a itens de pedido não pode ser excluída",
         ) from erro
+    remover_arquivos_fisicos(caminhos)
+
+
+@router.post("/molduras/{item_id}/foto", response_model=RespostaMoldura)
+async def enviar_foto_moldura(
+    item_id: int,
+    arquivo: UploadFile = File(...),
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_atual),
+):
+    """
+    Envia ou substitui a foto oficial de uma moldura gerando miniatura WebP <= 480px.
+    """
+    resultado = await db.execute(select(Moldura).where(Moldura.id == item_id))
+    db_obj = resultado.scalar_one_or_none()
+    if not db_obj:
+        raise HTTPException(status_code=404, detail="Moldura não encontrada")
+
+    imagem = await processar_upload_imagem_com_miniatura(arquivo, f"molduras/{item_id}")
+    caminhos_antigos = [db_obj.caminho_foto, db_obj.caminho_miniatura]
+    db_obj.caminho_foto = imagem.caminho_arquivo
+    db_obj.caminho_miniatura = imagem.caminho_miniatura
+
+    try:
+        await db.commit()
+        await db.refresh(db_obj)
+    except Exception:
+        await db.rollback()
+        remover_arquivos_fisicos([imagem.caminho_arquivo, imagem.caminho_miniatura])
+        raise
+
+    remover_arquivos_fisicos(caminhos_antigos)
+    return db_obj
+
+
+@router.delete("/molduras/{item_id}/foto", response_model=RespostaMoldura)
+async def remover_foto_moldura(
+    item_id: int,
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_atual),
+):
+    """
+    Remove a foto oficial da moldura e limpa os arquivos físicos após confirmação do commit.
+    """
+    resultado = await db.execute(select(Moldura).where(Moldura.id == item_id))
+    db_obj = resultado.scalar_one_or_none()
+    if not db_obj:
+        raise HTTPException(status_code=404, detail="Moldura não encontrada")
+
+    caminhos_antigos = [db_obj.caminho_foto, db_obj.caminho_miniatura]
+    db_obj.caminho_foto = None
+    db_obj.caminho_miniatura = None
+
+    await db.commit()
+    await db.refresh(db_obj)
+    remover_arquivos_fisicos(caminhos_antigos)
+    return db_obj
+
+
+@router.get("/molduras/{item_id}/miniatura")
+async def baixar_miniatura_moldura(
+    item_id: int,
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_midia),
+):
+    """
+    Entrega a miniatura WebP oficial da moldura via cookie HttpOnly de mídia ou Bearer.
+    """
+    resultado = await db.execute(select(Moldura).where(Moldura.id == item_id))
+    db_obj = resultado.scalar_one_or_none()
+    if not db_obj or not db_obj.caminho_miniatura:
+        raise HTTPException(status_code=404, detail="Miniatura oficial da moldura não encontrada")
+
+    caminho = resolver_caminho_upload(db_obj.caminho_miniatura)
+    if not caminho.is_file():
+        raise HTTPException(status_code=404, detail="Arquivo da miniatura não encontrado")
+
+    return FileResponse(path=caminho, media_type="image/webp", headers=_HEADERS_MIDIA)
+
+
+@router.get("/molduras/{item_id}/foto")
+async def baixar_foto_moldura(
+    item_id: int,
+    db: AsyncSession = Depends(obter_db),
+    _=Depends(obter_usuario_midia),
+):
+    """
+    Entrega a foto oficial em resolução original da moldura com cabeçalhos de cache e nosniff.
+    """
+    resultado = await db.execute(select(Moldura).where(Moldura.id == item_id))
+    db_obj = resultado.scalar_one_or_none()
+    if not db_obj or not db_obj.caminho_foto:
+        raise HTTPException(status_code=404, detail="Foto oficial da moldura não encontrada")
+
+    caminho = resolver_caminho_upload(db_obj.caminho_foto)
+    if not caminho.is_file():
+        raise HTTPException(status_code=404, detail="Arquivo da foto não encontrado")
+
+    extensao = Path(db_obj.caminho_foto).suffix.lower()
+    return FileResponse(
+        path=caminho,
+        media_type=inferir_mime_por_extensao(db_obj.caminho_foto),
+        filename=f"{db_obj.codigo}{extensao}",
+        content_disposition_type="inline",
+        headers=_HEADERS_MIDIA,
+    )
 
 
 # --- VIDROS ---

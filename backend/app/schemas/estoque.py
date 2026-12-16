@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from app.models.estoque import TipoVidro
 
@@ -51,7 +51,37 @@ class RespostaMoldura(BaseMoldura):
     """
 
     id: int
+    caminho_foto: str | None = Field(default=None, exclude=True)
+    caminho_miniatura: str | None = Field(default=None, exclude=True)
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def possui_foto(self) -> bool:
+        """
+        Indica se a moldura possui foto oficial cadastrada.
+        """
+        return bool(self.caminho_foto)
+
+    @computed_field
+    @property
+    def url_foto(self) -> str | None:
+        """
+        URL relativa autenticada da foto oficial da moldura, quando existir.
+        """
+        if not self.caminho_foto:
+            return None
+        return f"/estoque/molduras/{self.id}/foto"
+
+    @computed_field
+    @property
+    def url_miniatura(self) -> str | None:
+        """
+        URL relativa autenticada da miniatura WebP da moldura, quando existir.
+        """
+        if not self.caminho_miniatura:
+            return None
+        return f"/estoque/molduras/{self.id}/miniatura"
 
 
 class BaseVidro(BaseModel):

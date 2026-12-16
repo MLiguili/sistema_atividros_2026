@@ -884,3 +884,51 @@
     flex: 1 1 auto;
   }
 }
+
+.at-detalhe-molduras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--at-space-2);
+  margin-top: var(--at-space-2);
+}
+
+.at-detalhe-moldura-row {
+  display: flex;
+  align-items: center;
+  gap: var(--at-space-3);
+  padding: var(--at-space-2);
+  border: 1px solid var(--at-color-border-subtle);
+  border-radius: var(--at-radius-md);
+  background-color: var(--at-color-bg-subtle);
+}
+
+.at-detalhe-moldura-thumb {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid var(--at-color-border-strong);
+  border-radius: var(--at-radius-sm);
+  background-color: var(--at-color-bg-surface);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--at-color-text-muted);
+}
+
+button.at-detalhe-moldura-thumb {
+  cursor: pointer;
+}
+
+.at-detalhe-moldura-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.at-detalhe-moldura-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
