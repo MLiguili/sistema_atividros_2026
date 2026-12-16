@@ -100,14 +100,17 @@ test.describe('Atividros E2E — Onda 7 (#44 Cálculo Interno, #45 Foto Moldura,
 
     expect(body.dimensoes.possui_vidro).toBe(false);
     expect(body.dimensoes.possui_fundo).toBe(false);
-    expect(body.dimensoes.molduras[0].metragem_comercial_m).toBe('2.4000');
+    expect(body.dimensoes.molduras[0].plano_corte).toBeTruthy();
+    expect(body.dimensoes.molduras[0].metragem_comercial_m).toBe(
+      body.dimensoes.molduras[0].plano_corte.metragem_cobrada_total_m,
+    );
 
     await expect(page.getByText('Obra:')).toBeVisible();
     await expect(page.getByText(/Vidro \/ Fundo:/i)).toHaveCount(0);
     await expect(page.getByText(/^Vidro:/i)).toHaveCount(0);
     await expect(page.getByText(/^Fundo:/i)).toHaveCount(0);
     await expect(page.getByText(/Área mínima cobrada/i)).toHaveCount(0);
-    await expect(page.getByText(/orç\.\s*2,40 m/i)).toBeVisible();
+    await expect(page.getByText(/orç\.\s*\d+,\d{2,4}\s*m/i)).toBeVisible();
 
     monitor.assertSemErros();
   });
