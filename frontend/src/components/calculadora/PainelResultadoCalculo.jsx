@@ -1,8 +1,9 @@
-import React from 'react';
-import { Calculator, RefreshCw, ShoppingCart } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Calculator, ChevronDown, ChevronUp, RefreshCw, ShoppingCart } from 'lucide-react';
 import Card from '../ui/Card';
 import Button from '../ui/Button';
 import EmptyState from '../ui/EmptyState';
+import PlanoCorteVisual from '../pedidos/PlanoCorteVisual';
 import { formatarAreaM2, formatarMetragem, formatarMoeda } from '../../utils/formatadores';
 
 /**
@@ -24,6 +25,12 @@ const PainelResultadoCalculo = ({
   onAdicionarAoPedido,
   textoBotaoAdicionar = 'Adicionar ao Pedido',
 }) => {
+  const [planoAberto, setPlanoAberto] = useState(false);
+
+  useEffect(() => {
+    setPlanoAberto(false);
+  }, [resultado]);
+
   if (!resultado) {
     return (
       <Card>
@@ -108,6 +115,7 @@ const PainelResultadoCalculo = ({
         {(dimensoes.molduras || []).map((m, i) => {
           const metragemComercial = m.metragem_comercial_m ?? m.perimetro_seco_m;
           const metragemConsumo = m.metragem_consumo_m ?? m.metragem_total_m;
+          const aprovPct = m.plano_corte?.aproveitamento_percentual;
           return (
             <div key={i} className="at-calc-list__row">
               <span className="at-muted">
@@ -115,7 +123,8 @@ const PainelResultadoCalculo = ({
               </span>
               <span className="at-num">
                 {m.largura} × {m.altura} cm · orç. {formatarMetragem(metragemComercial)} · cons.{' '}
-                {formatarMetragem(metragemConsumo)} ({m.barras_sugeridas} bar.)
+                {formatarMetragem(metragemConsumo)} ({m.barras_sugeridas} bar.
+                {aprovPct !== undefined && aprovPct !== null ? ` · ${Number(aprovPct).toFixed(1).replace('.', ',')}% aprov.` : ''})
               </span>
             </div>
           );
@@ -127,6 +136,51 @@ const PainelResultadoCalculo = ({
           </span>
         </div>
       </div>
+
+      {(() => {
+        const moldurasComPlano = (dimensoes.molduras || []).filter((m) => Boolean(m.plano_corte));
+        if (moldurasComPlano.length === 0) return null;
+        const totalBarras = moldurasComPlano.reduce(
+          (acc, m) => acc + Number(m.plano_corte.barras_necessarias || 0),
+          0,
+        );
+        const aprovMedio =
+          moldurasComPlano.reduce(
+            (acc, m) => acc + Number(m.plano_corte.aproveitamento_percentual || 0),
+            0,
+          ) / moldurasComPlano.length;
+        return (
+          <div className="at-corte-acordeao" style={{ marginBottom: 'var(--at-space-4)' }}>
+            <button
+              type="button"
+              className="at-corte-toggle"
+              aria-expanded={planoAberto}
+              onClick={() => setPlanoAberto((v) => !v)}
+            >
+              <span className="at-corte-toggle__lado">
+                {planoAberto ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+                <span>
+                  Ver plano de corte 1D ({totalBarras} bar. · {aprovMedio.toFixed(1).replace('.', ',')}% aprov.)
+                </span>
+              </span>
+            </button>
+            {planoAberto &&
+              moldurasComPlano.map((m, idx) => (
+                <div key={`${m.moldura_id ?? idx}-${m.ordem ?? idx}`}>
+                  {moldurasComPlano.length > 1 && (
+                    <div
+                      className="at-meta-xs at-muted"
+                      style={{ padding: 'var(--at-space-2) var(--at-space-3) 0' }}
+                    >
+                      <strong className="at-mono">{m.codigo}</strong>
+                    </div>
+                  )}
+                  <PlanoCorteVisual plano={m.plano_corte} modo="calculadora" />
+                </div>
+              ))}
+          </div>
+        );
+      })()}
 
       <h3 style={{ marginBottom: 'var(--at-space-2)' }}>Composição de Custos Unitários</h3>
       <div className="at-calc-list" style={{ marginBottom: 'var(--at-space-4)' }}>

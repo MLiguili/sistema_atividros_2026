@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
 
 const ContextoToast = createContext(null);
+const noopToast = () => {};
+const FALLBACK_TOAST = { toasts: [], notificar: noopToast, removerToast: noopToast };
 
 /**
  * Provedor global de notificações transitórias (Toasts) com remoção automática após 6 segundos.
@@ -39,7 +41,7 @@ export const ProvedorToast = ({ children }) => {
 export const useToast = () => {
   const ctx = useContext(ContextoToast);
   if (!ctx) {
-    return { toasts: [], notificar: () => {}, removerToast: () => {} };
+    return FALLBACK_TOAST;
   }
   return ctx;
 };

@@ -3,6 +3,8 @@ import {
   Archive,
   Ban,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CircleDollarSign,
   Clock,
   Edit3,
@@ -18,6 +20,7 @@ import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import Callout from '../ui/Callout';
 import PedidoAnexosSection from './PedidoAnexosSection';
+import PlanoCorteVisual from './PlanoCorteVisual';
 import { subtrairDiasUteis } from '../../utils/datas';
 import {
   formatarData,
@@ -72,6 +75,7 @@ const PedidoDetalhe = ({
   const [confirmExcluir, setConfirmExcluir] = useState(false);
   const [molduraAmpliada, setMolduraAmpliada] = useState(null);
   const [thumbsMolduraErro, setThumbsMolduraErro] = useState({});
+  const [planosAbertos, setPlanosAbertos] = useState({});
   const [processando, setProcessando] = useState(false);
   const [editandoTempo, setEditandoTempo] = useState(false);
   const [tempoEditado, setTempoEditado] = useState('3');
@@ -84,9 +88,23 @@ const PedidoDetalhe = ({
     setTempoEditado(String(pedido?.tempo_estimado_producao_dias ?? 3));
   }, [open, pedido?.id, pedido?.tempo_estimado_producao_dias]);
 
+  useEffect(() => {
+    setPlanosAbertos({});
+  }, [open, pedido?.id]);
+
   if (!open) return null;
 
   const tituloDialog = pedido?.numero_pedido ? `Pedido ${pedido.numero_pedido}` : 'Detalhes do Pedido';
+  const planosConsolidados = Array.isArray(pedido?.planos_corte_molduras)
+    ? pedido.planos_corte_molduras
+    : [];
+
+  const resolverPlanoAberto = (plano) => {
+    if (Object.prototype.hasOwnProperty.call(planosAbertos, plano.moldura_id)) {
+      return Boolean(planosAbertos[plano.moldura_id]);
+    }
+    return planosConsolidados.length === 1 && Number(plano.barras_necessarias || 0) <= 4;
+  };
 
   if (carregando || !pedido || erro) {
     return (
@@ -510,6 +528,50 @@ const PedidoDetalhe = ({
                 </div>
               ))}
             </div>
+
+            {planosConsolidados.length > 0 && (
+              <div className="at-detalhe-plano-corte">
+                <div className="at-detalhe-plano-corte__head">
+                  <strong>Plano de Corte Consolidado do Pedido</strong>
+                  <span className="at-muted at-meta-xs">
+                    Agrupa todas as pernas da mesma moldura entre os itens deste pedido.
+                  </span>
+                </div>
+
+                {planosConsolidados.map((plano) => {
+                  const aberto = resolverPlanoAberto(plano);
+                  return (
+                    <div key={plano.moldura_id} className="at-corte-acordeao">
+                      <button
+                        type="button"
+                        className="at-corte-toggle"
+                        aria-expanded={aberto}
+                        onClick={() =>
+                          setPlanosAbertos((atual) => ({ ...atual, [plano.moldura_id]: !aberto }))
+                        }
+                      >
+                        <span className="at-corte-toggle__lado">
+                          {aberto ? (
+                            <ChevronUp size={16} aria-hidden="true" />
+                          ) : (
+                            <ChevronDown size={16} aria-hidden="true" />
+                          )}
+                          <span>
+                            <strong className="at-mono">{plano.codigo}</strong>
+                            {plano.cor ? ` — ${plano.cor}` : ''}
+                          </span>
+                        </span>
+                        <span className="at-muted at-num at-meta-xs">
+                          {plano.barras_necessarias} bar. ·{' '}
+                          {Number(plano.aproveitamento_percentual || 0).toFixed(1).replace('.', ',')}% aprov.
+                        </span>
+                      </button>
+                      {aberto && <PlanoCorteVisual plano={plano} modo="oficina" />}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           <PedidoAnexosSection

@@ -209,4 +209,75 @@ describe('ModalBaixaEstoque', () => {
       expect(screen.getByText(/MLD-NOVO — Dourado/)).toBeInTheDocument();
     });
   });
+
+  it('exibe acordeão do plano de corte aberto para 1 moldura <= 4 barras e alerta divergência manual no stepper (#47)', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValueOnce({
+      data: {
+        possui_insumos_estoque: true,
+        molduras: [
+          {
+            moldura_id: 77,
+            codigo: 'MLD-O8',
+            cor: 'Dourada',
+            barras_sugeridas: 3,
+            estoque_atual_barras: 10,
+            saldo_projetado: 7,
+            em_ruptura: false,
+            plano_corte: {
+              moldura_id: 77,
+              codigo: 'MLD-O8',
+              cor: 'Dourada',
+              tamanho_barra_cm: '270.00',
+              largura_barra_cm: '5.00',
+              serra_kerf_cm: '0.05',
+              folga_encaixe_cm: '0.05',
+              limiar_ponta_aproveitavel_cm: '30.00',
+              barras_necessarias: 3,
+              cortes_serra_total: 16,
+              metragem_consumo_fisico_m: '5.6120',
+              metragem_cobrada_total_m: '6.0015',
+              aproveitamento_percentual: '69.19',
+              barras: [
+                {
+                  indice_barra: 1,
+                  tamanho_barra_cm: '270.00',
+                  pernas: [{ etiqueta: 'Item 1 · Altura', lado_interno_cm: '70.00', comprimento_cm: '80.05' }],
+                  cortes_serra: 2,
+                  consumo_pernas_cm: '80.05',
+                  consumo_serra_cm: '0.10',
+                  consumo_total_cm: '80.15',
+                  sobra_cm: '189.85',
+                  ponta_nao_aproveitavel: false,
+                  ponta_perdida_cm: '0.00',
+                  retalho_aproveitavel_cm: '189.85',
+                  metragem_cobrada_cm: '80.15',
+                },
+              ],
+            },
+          },
+        ],
+        vidros: [],
+        fundos: [],
+        materiais_para_compra: [],
+      },
+    });
+
+    render(
+      <ModalBaixaEstoque
+        open
+        onClose={() => {}}
+        pedido={{ id: 88, numero_pedido: '202600088' }}
+        onConfirmado={vi.fn()}
+      />,
+    );
+
+    const toggle = await screen.findByRole('button', { name: /ver plano de corte sugerido/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Retalho útil: 189,85 cm/i)).toBeInTheDocument();
+
+    // Preserva steppers existentes e sinaliza divergência ao reduzir barras manualmente
+    await user.click(screen.getByRole('button', { name: 'Diminuir barras de MLD-O8' }));
+    expect(screen.getByText(/Baixa manual ajustada para/i)).toBeInTheDocument();
+  });
 });

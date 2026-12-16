@@ -279,4 +279,98 @@ describe('PedidoDetalhe, ToastRegion top-layer (#20) e Nome Completo (#23 item 4
 
     expect(screen.queryByRole('button', { name: /ajustar tempo/i })).not.toBeInTheDocument();
   });
+
+  it('exibe Plano de Corte Consolidado do Pedido apenas quando planos_corte_molduras está presente e oculta em pedido histórico (#47)', () => {
+    const basePedido = {
+      id: 91,
+      cliente_id: 1,
+      numero_pedido: '202600091',
+      status_geral: 'confirmado',
+      status_producao: 'pendente',
+      status_financeiro: 'sem_pagamento',
+      valor_total: 200,
+      saldo_devedor: 200,
+      valor_pago: 0,
+      criado_em: '2026-12-10T10:00:00Z',
+      cliente: { nome: 'Marina', sobrenome: 'Corte' },
+      itens: [],
+      pagamentos: [],
+      eventos: [],
+    };
+
+    const { rerender } = render(
+      <ProvedorToast>
+        <PedidoDetalhe
+          open
+          onClose={vi.fn()}
+          pedido={{ ...basePedido, planos_corte_molduras: [] }}
+          onEditarRascunho={vi.fn()}
+          onAbrirBaixa={vi.fn()}
+          onAbrirPagamento={vi.fn()}
+          onMudarStatus={vi.fn()}
+          onBaixarPdf={vi.fn()}
+          onExcluirPedido={vi.fn()}
+        />
+        <ToastRegion />
+      </ProvedorToast>,
+    );
+
+    expect(screen.queryByText('Plano de Corte Consolidado do Pedido')).not.toBeInTheDocument();
+
+    rerender(
+      <ProvedorToast>
+        <PedidoDetalhe
+          open
+          onClose={vi.fn()}
+          pedido={{
+            ...basePedido,
+            planos_corte_molduras: [
+              {
+                moldura_id: 5,
+                codigo: 'MLD-CONS-01',
+                cor: 'Preta',
+                tamanho_barra_cm: '270.00',
+                largura_barra_cm: '5.00',
+                serra_kerf_cm: '0.05',
+                folga_encaixe_cm: '0.05',
+                limiar_ponta_aproveitavel_cm: '30.00',
+                barras_necessarias: 3,
+                cortes_serra_total: 16,
+                metragem_consumo_fisico_m: '5.6120',
+                metragem_cobrada_total_m: '6.0015',
+                aproveitamento_percentual: '69.19',
+                barras: [
+                  {
+                    indice_barra: 1,
+                    tamanho_barra_cm: '270.00',
+                    pernas: [{ etiqueta: 'Item 1 · Altura', lado_interno_cm: '70.00', comprimento_cm: '80.05' }],
+                    cortes_serra: 2,
+                    consumo_pernas_cm: '80.05',
+                    consumo_serra_cm: '0.10',
+                    consumo_total_cm: '80.15',
+                    sobra_cm: '189.85',
+                    ponta_nao_aproveitavel: false,
+                    ponta_perdida_cm: '0.00',
+                    retalho_aproveitavel_cm: '189.85',
+                    metragem_cobrada_cm: '80.15',
+                  },
+                ],
+              },
+            ],
+          }}
+          onEditarRascunho={vi.fn()}
+          onAbrirBaixa={vi.fn()}
+          onAbrirPagamento={vi.fn()}
+          onMudarStatus={vi.fn()}
+          onBaixarPdf={vi.fn()}
+          onExcluirPedido={vi.fn()}
+        />
+        <ToastRegion />
+      </ProvedorToast>,
+    );
+
+    expect(screen.getByText('Plano de Corte Consolidado do Pedido')).toBeInTheDocument();
+    expect(screen.getByText('MLD-CONS-01')).toBeInTheDocument();
+    expect(screen.getByText(/Retalho útil: 189,85 cm/i)).toBeInTheDocument();
+  });
 });

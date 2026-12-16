@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Hammer } from 'lucide-react';
+import { ChevronDown, ChevronUp, Hammer } from 'lucide-react';
 import api from '../../api/config';
 import Dialog from '../ui/Dialog';
 import Button from '../ui/Button';
 import Field from '../ui/Field';
 import Callout from '../ui/Callout';
+import PlanoCorteVisual from './PlanoCorteVisual';
 import { formatarAreaM2 } from '../../utils/formatadores';
 
 /**
@@ -27,6 +28,7 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
   const [tentativa, setTentativa] = useState(0);
+  const [planosAbertos, setPlanosAbertos] = useState({});
 
   const pedidoId = pedido?.id ?? null;
 
@@ -46,6 +48,7 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
     setAjustesMolduras({});
     setErro('');
     setObservacao('');
+    setPlanosAbertos({});
     setCarregando(true);
 
     const carregarPrevisao = async () => {
@@ -184,49 +187,89 @@ const ModalBaixaEstoque = ({ open, onClose, pedido, onConfirmado }) => {
             <section>
               <h3 style={{ marginBottom: 'var(--at-space-2)' }}>Molduras (por barra)</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--at-space-2)' }}>
-                {moldurasComProjecao.map((m) => (
-                  <div
-                    key={m.moldura_id}
-                    className={`at-baixa-row ${m.em_ruptura_live ? 'at-baixa-row--ruptura' : ''}`}
-                  >
-                    <div>
-                      <strong>
-                        {m.codigo} — {m.cor}
-                      </strong>
-                      <div className="at-muted at-num at-meta-xs">
-                        Sugerido: {m.barras_sugeridas} bar. · Atual: {m.estoque_atual_barras} · Saldo pós-baixa:{' '}
-                        <strong>{m.saldo_projetado_live} bar.</strong>
-                      </div>
-                    </div>
+                {moldurasComProjecao.map((m) => {
+                  const totalComPlano = moldurasComProjecao.filter((item) => Boolean(item.plano_corte)).length;
+                  const abertoPorPadrao =
+                    totalComPlano === 1 && Number(m.plano_corte?.barras_necessarias || 0) <= 4;
+                  const planoAberto = Object.prototype.hasOwnProperty.call(planosAbertos, m.moldura_id)
+                    ? Boolean(planosAbertos[m.moldura_id])
+                    : abertoPorPadrao;
 
-                    <div className="at-stepper">
-                      <button
-                        type="button"
-                        className="at-stepper__btn"
-                        aria-label={`Diminuir barras de ${m.codigo}`}
-                        onClick={() => atualizarBarras(m.moldura_id, m.barras_baixar - 1)}
-                      >
-                        −
-                      </button>
-                      <input
-                        type="number"
-                        min="0"
-                        className="at-input at-stepper__input at-num"
-                        aria-label={`Quantidade de barras para ${m.codigo}`}
-                        value={m.barras_baixar}
-                        onChange={(e) => atualizarBarras(m.moldura_id, e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="at-stepper__btn"
-                        aria-label={`Aumentar barras de ${m.codigo}`}
-                        onClick={() => atualizarBarras(m.moldura_id, m.barras_baixar + 1)}
-                      >
-                        +
-                      </button>
+                  return (
+                    <div key={m.moldura_id} className="at-baixa-moldura-wrap">
+                      <div className={`at-baixa-row ${m.em_ruptura_live ? 'at-baixa-row--ruptura' : ''}`}>
+                        <div>
+                          <strong>
+                            {m.codigo} — {m.cor}
+                          </strong>
+                          <div className="at-muted at-num at-meta-xs">
+                            Sugerido: {m.barras_sugeridas} bar. · Atual: {m.estoque_atual_barras} · Saldo pós-baixa:{' '}
+                            <strong>{m.saldo_projetado_live} bar.</strong>
+                          </div>
+                        </div>
+
+                        <div className="at-stepper">
+                          <button
+                            type="button"
+                            className="at-stepper__btn"
+                            aria-label={`Diminuir barras de ${m.codigo}`}
+                            onClick={() => atualizarBarras(m.moldura_id, m.barras_baixar - 1)}
+                          >
+                            −
+                          </button>
+                          <input
+                            type="number"
+                            min="0"
+                            className="at-input at-stepper__input at-num"
+                            aria-label={`Quantidade de barras para ${m.codigo}`}
+                            value={m.barras_baixar}
+                            onChange={(e) => atualizarBarras(m.moldura_id, e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="at-stepper__btn"
+                            aria-label={`Aumentar barras de ${m.codigo}`}
+                            onClick={() => atualizarBarras(m.moldura_id, m.barras_baixar + 1)}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+
+                      {m.plano_corte && (
+                        <div className="at-corte-acordeao">
+                          <button
+                            type="button"
+                            className="at-corte-toggle"
+                            aria-expanded={planoAberto}
+                            onClick={() =>
+                              setPlanosAbertos((atual) => ({ ...atual, [m.moldura_id]: !planoAberto }))
+                            }
+                          >
+                            <span className="at-corte-toggle__lado">
+                              {planoAberto ? (
+                                <ChevronUp size={16} aria-hidden="true" />
+                              ) : (
+                                <ChevronDown size={16} aria-hidden="true" />
+                              )}
+                              <span>
+                                Ver plano de corte sugerido ({m.plano_corte.barras_necessarias} bar. ·{' '}
+                                {Number(m.plano_corte.aproveitamento_percentual || 0).toFixed(1).replace('.', ',')}% aprov.)
+                              </span>
+                            </span>
+                          </button>
+                          {planoAberto && (
+                            <PlanoCorteVisual
+                              plano={m.plano_corte}
+                              modo="oficina"
+                              barrasAjustadasManual={m.barras_baixar}
+                            />
+                          )}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
