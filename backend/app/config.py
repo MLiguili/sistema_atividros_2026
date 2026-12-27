@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     serra_kerf_cm: Decimal = Field(default=Decimal("0.05"), ge=Decimal("0"))
     folga_encaixe_cm: Decimal = Field(default=Decimal("0.05"), ge=Decimal("0"))
     limiar_ponta_aproveitavel_cm: Decimal = Field(default=Decimal("30.00"), ge=Decimal("0"))
+    etl_markup_padrao: Decimal = Field(default=Decimal("3.00"), ge=Decimal("1.00"))
 
     model_config = {"env_file": ".env"}
 
