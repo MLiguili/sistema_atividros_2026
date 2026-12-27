@@ -218,3 +218,5 @@ __marimo__/
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
+backend/.cache_etl/
+backend/relatorios_etl/
